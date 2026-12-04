@@ -3,3 +3,5 @@ Set a duration from 1 minute to 24 hours using the hours and minutes fields. Edi
 Dismissing an older notification now leaves a replacement deadline alone. Widgets added during a timer also refresh at its deadline, including while charging.
 
 The countdown pauses while the app is hidden, and timers skip battery checks for disabled limits.
+
+Updated build tools, including a security fix in the lint toolchain.
