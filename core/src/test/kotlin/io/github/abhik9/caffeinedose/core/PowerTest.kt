@@ -23,6 +23,16 @@ class PowerTest {
         }
 
         @Test
+        fun `disabled limits do not query the device`() {
+            val unused = object : PowerSource {
+                override fun isPluggedIn(): Boolean = error("Unexpected charger check")
+                override fun batteryLevel(): Int = error("Unexpected battery check")
+                override fun isBatterySaverOn(): Boolean = error("Unexpected saver check")
+            }
+            assertNull(BatteryLimits().limit(unused))
+        }
+
+        @Test
         fun `low battery, at or below the chosen level`() {
             val limits = BatteryLimits(stopAtPercent = 15)
             power.level = 16

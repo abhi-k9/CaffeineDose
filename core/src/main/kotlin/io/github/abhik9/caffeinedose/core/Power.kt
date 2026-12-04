@@ -45,9 +45,12 @@ data class BatteryLimits(
     }
 
     /** What prevents keeping the screen on now, `null` when nothing does. Never while plugged in: the battery isn't drained. */
-    fun limit(power: PowerSource): PowerLimit? {
+    fun limit(power: PowerSource, untilUnplugged: Boolean = false): PowerLimit? {
+        // These reads cross into Android system services. The default timed session needs none of them.
+        if (!untilUnplugged && stopAtPercent == null && !stopOnBatterySaver) return null
         if (power.isPluggedIn()) return null
-        val level = power.batteryLevel()
+        if (untilUnplugged) return PowerLimit.UNPLUGGED
+        val level = if (stopAtPercent != null) power.batteryLevel() else null
         return when {
             stopAtPercent != null && level != null && level <= stopAtPercent -> PowerLimit.LOW_BATTERY
             stopOnBatterySaver && power.isBatterySaverOn() -> PowerLimit.BATTERY_SAVER
