@@ -1,0 +1,49 @@
+package io.github.abhik9.caffeinedose
+
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextReplacement
+import io.github.abhik9.caffeinedose.awake.DoseActionReceiver
+import io.github.abhik9.caffeinedose.system.durationText
+import io.github.abhik9.caffeinedose.ui.MainActivity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Rule
+import org.junit.Test
+
+class TimerControlsTest {
+    @get:Rule
+    val screen = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun fullDayDraftSurvivesRecreationAndRejectsAnExtraMinute() {
+        val activity = screen.activity
+        val hourLabel = activity.getString(R.string.hours_label)
+        val minuteLabel = activity.getString(R.string.minutes_label)
+        val fullDay = durationText(activity.resources.configuration.locales[0], 24 * 60)
+        val start = activity.getString(R.string.action_start, fullDay)
+
+        screen.onNodeWithText(minuteLabel).performTextReplacement("0")
+        screen.onNodeWithText(hourLabel).performTextReplacement("24")
+        screen.onNodeWithText(start).assertIsEnabled()
+        screen.activityRule.scenario.recreate()
+        screen.onNodeWithText(start).assertIsEnabled()
+
+        screen.onNodeWithText(minuteLabel).performTextReplacement("1")
+        screen.onNodeWithText(activity.getString(R.string.duration_range)).assertExists()
+        screen.onNode(hasClickAction() and hasText(activity.getString(R.string.start_timer_title))).assertIsNotEnabled()
+    }
+
+    @Test
+    fun differentNotificationDeadlinesHaveDifferentDismissalTokens() {
+        val activity = screen.activity
+        val first = DoseActionReceiver.dismissIntent(activity, 1000)
+        val replacement = DoseActionReceiver.dismissIntent(activity, 2000)
+        assertNotEquals(first, replacement)
+        assertEquals(first, DoseActionReceiver.dismissIntent(activity, 1000))
+    }
+}
