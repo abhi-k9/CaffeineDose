@@ -26,6 +26,7 @@ val patchedBuildDependencies = listOf(
     "org.apache.httpcomponents:httpclient:4.5.14",
     "org.apache.commons:commons-lang3:3.21.0",
     "org.bitbucket.b_c:jose4j:0.9.6",
+    "com.google.guava:guava:33.7.2-jre",
 )
 
 /** Constrains the dependencies of the module it applies to, and so the whole graph, to [constraints]. */
