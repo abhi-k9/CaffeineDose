@@ -25,10 +25,20 @@ class WidgetToggleReceiver : BroadcastReceiver() {
         /** Updates every widget with the current timer. */
         fun refreshIntent(context: Context): PendingIntent = broadcast(context, ACTION_REFRESH)
 
+        /** Looking up an idle widget's alarm should not create a broadcast token just to cancel it. */
+        fun existingRefreshIntent(context: Context): PendingIntent? = PendingIntent.getBroadcast(
+            context,
+            0,
+            intent(context, ACTION_REFRESH),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
+        )
+
+        private fun intent(context: Context, action: String) = Intent(context, WidgetToggleReceiver::class.java).setAction(action)
+
         private fun broadcast(context: Context, action: String) = PendingIntent.getBroadcast(
             context,
             0,
-            Intent(context, WidgetToggleReceiver::class.java).setAction(action),
+            intent(context, action),
             PendingIntent.FLAG_IMMUTABLE,
         )
     }
