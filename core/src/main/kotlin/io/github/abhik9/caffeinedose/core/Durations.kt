@@ -8,6 +8,12 @@ import kotlin.time.Duration.Companion.seconds
 /** Upper bound of any timer, which also guards against overflows from externally provided durations. */
 val MAX_TIMER_DURATION: Duration = 24.hours
 
+/** A duration entered as hours and minutes. 24:00 is valid and 24:01 exceeds the timer limit. */
+fun durationMinutes(hours: Int, minutes: Int): Int? {
+    if (hours !in 0..MAX_TIMER_DURATION.inWholeHours || minutes !in 0..59) return null
+    return (hours * 60 + minutes).takeIf { it in 1..MAX_TIMER_DURATION.inWholeMinutes }
+}
+
 /**
  * Converts an externally provided number of [seconds] (e.g. from an automation intent) to a [Duration] clamped to
  * ±[MAX_TIMER_DURATION].

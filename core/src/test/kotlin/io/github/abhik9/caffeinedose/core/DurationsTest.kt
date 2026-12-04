@@ -11,6 +11,11 @@ import kotlin.time.Duration.Companion.minutes
 
 class DurationsTest {
 
+    @ParameterizedTest
+    @CsvSource("0, 1, 1", "1, 30, 90", "23, 59, 1439", "24, 0, 1440", "24, 1,", "0, 0,", "0, 60,", "-1, 30,", "2147483647, 0,")
+    fun `duration fields cover the full timer range`(hours: Int, minutes: Int, expected: Int?) =
+        assertEquals(expected, durationMinutes(hours, minutes))
+
     @Test
     fun `missing duration`() = assertNull(durationOfSeconds(0))
 
