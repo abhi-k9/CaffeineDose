@@ -82,11 +82,13 @@ class AwakeService : Service() {
     private val heartbeat: Runnable = object : Runnable {
         override fun run() {
             val timer = held ?: return
-            val remaining = (timer.deadline - SystemClock.elapsedRealtime()) / 1000
-            val interactive = getSystemService(PowerManager::class.java).isInteractive
             // Also picks up a permission granted or revoked in the meantime.
             syncOverlay()
-            record { "heartbeat, lock held=${wakeLock.isHeld}, overlay=${overlay.isShown}, interactive=$interactive, ${remaining}s left" }
+            record {
+                val remaining = (timer.deadline - SystemClock.elapsedRealtime()) / 1000
+                val interactive = getSystemService(PowerManager::class.java).isInteractive
+                "heartbeat, lock held=${wakeLock.isHeld}, overlay=${overlay.isShown}, interactive=$interactive, ${remaining}s left"
+            }
             handler.postDelayed(this, HEARTBEAT_MS)
         }
     }

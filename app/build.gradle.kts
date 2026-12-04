@@ -7,7 +7,7 @@ plugins {
 
 val versionMajor = 1
 val versionMinor = 2
-val versionPatch = 2
+val versionPatch = 3
 val versionBuild = 0
 val appVersionName = "$versionMajor.$versionMinor.$versionPatch"
 
@@ -44,6 +44,7 @@ android {
     defaultConfig {
         applicationId = "io.github.abhik9.caffeinedose"
         minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 37
         versionCode = versionCodeOf(versionMajor, versionMinor, versionPatch, versionBuild)
         versionName = appVersionName
@@ -138,4 +139,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
     debugImplementation(libs.androidx.compose.ui.tooling)
+
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
 }

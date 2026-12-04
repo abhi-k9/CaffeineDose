@@ -40,7 +40,6 @@ internal object AwakeWidget {
         val manager = context.getSystemService(AppWidgetManager::class.java) ?: return
         update(context, manager, timer) {
             manager.getAppWidgetIds(ComponentName(context, AwakeWidgetProvider::class.java))
-                .also { ids -> scheduleRefresh(context, if (ids.isEmpty()) null else timer) }
         }
     }
 
@@ -49,15 +48,19 @@ internal object AwakeWidget {
      * Not exact, which would need a permission, and non-waking: the widgets can't be seen before the device wakes up.
      */
     private fun scheduleRefresh(context: Context, timer: Timer?) {
-        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
-        val refresh = WidgetToggleReceiver.refreshIntent(context)
-        if (timer == null || timer.untilUnplugged) {
-            alarms.cancel(refresh)
+        if (timer == null) {
+            cancelRefresh(context)
         } else {
+            val alarms = context.getSystemService(AlarmManager::class.java) ?: return
             // A second after the deadline, so that the timer has ended by then.
             val start = maxOf(timer.deadline, SystemClock.elapsedRealtime()) + 1_000L
-            alarms.setWindow(AlarmManager.ELAPSED_REALTIME, start, REFRESH_WINDOW, refresh)
+            alarms.setWindow(AlarmManager.ELAPSED_REALTIME, start, REFRESH_WINDOW, WidgetToggleReceiver.refreshIntent(context))
         }
+    }
+
+    fun cancelRefresh(context: Context) {
+        val refresh = WidgetToggleReceiver.existingRefreshIntent(context) ?: return
+        context.getSystemService(AlarmManager::class.java)?.cancel(refresh)
     }
 
     /** The shortest window the system allows (since Android 12), in milliseconds. */
@@ -69,11 +72,15 @@ internal object AwakeWidget {
      */
     fun update(context: Context, manager: AppWidgetManager, timer: Timer?, ids: () -> IntArray) {
         try {
+            val widgetIds = ids()
+            if (widgetIds.isEmpty()) return
             if (SDK_INT >= S) {
-                manager.updateAppWidget(ids(), responsiveViews(context, timer))
+                manager.updateAppWidget(widgetIds, responsiveViews(context, timer))
             } else {
-                for (id in ids()) manager.updateAppWidget(id, views(context, layoutOf(context, manager.getAppWidgetOptions(id)), timer))
+                for (id in widgetIds) manager.updateAppWidget(id, views(context, layoutOf(context, manager.getAppWidgetOptions(id)), timer))
             }
+            // Includes the first widget added mid-timer and the 24-hour safety deadline of charging timers.
+            scheduleRefresh(context, timer)
         } catch (e: RuntimeException) {
             context.diagnostics.warn("widget: update failed", e)
         }

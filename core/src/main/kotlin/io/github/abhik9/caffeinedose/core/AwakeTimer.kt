@@ -67,8 +67,7 @@ class AwakeTimer(
         val millis = duration.coerceAtMost(MAX_TIMER_DURATION).inWholeMilliseconds
         if (millis <= 0) return stopped()
         missingRequirement()?.let { return StartResult.Blocked(it) }
-        if (untilUnplugged && !power.isPluggedIn()) return StartResult.Declined(PowerLimit.UNPLUGGED)
-        settings().battery.limit(power)?.let { return StartResult.Declined(it) }
+        settings().battery.limit(power, untilUnplugged)?.let { return StartResult.Declined(it) }
         return hold(Timer(deadline = clock.elapsedMillis() + millis, endsAt = clock.wallMillis() + millis, untilUnplugged))
     }
 
@@ -84,8 +83,7 @@ class AwakeTimer(
      */
     fun checkPower(): PowerLimit? {
         val timer = current() ?: return null
-        val unplugged = timer.untilUnplugged && !power.isPluggedIn()
-        val limit = (if (unplugged) PowerLimit.UNPLUGGED else settings().battery.limit(power)) ?: return null
+        val limit = settings().battery.limit(power, timer.untilUnplugged) ?: return null
         log.record { "power: $limit" }
         stop()
         return limit

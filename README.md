@@ -19,7 +19,7 @@ ZzzTimer acts when the timer *ends*, CaffeineDose holds the screen *while* it ru
   charging, or stop.
 - **Notification**: extend, reduce or stop the timer. Dismissing it (possible since Android 14) stops the timer, and so
   does turning the screen off (e.g. with the power button), unless disabled in the settings.
-- **App** (launcher, notification tap, or long press on the tile): keep the screen on for any duration or while
+- **App** (launcher, notification tap, or long press on the tile): enter hours and minutes (up to 24 hours), choose a preset, or keep the screen on while
   charging, configure the default duration and the `+` / `−` steps, the tile and widget steps, the behavior, the
   battery limits, the theme, automation and diagnostics.
 
@@ -91,19 +91,40 @@ export starts with a snapshot of the app and device state. It is off by default 
 - The widgets are updated after every timer change. Should the system end the app while a timer runs, an inexact alarm
   at its deadline still brings them back to the idle state.
 
-The `:core` module holds the logic in pure Kotlin, unit tested on the JVM: `AwakeTimer`, the settings, durations, the
-battery limits, the "Tap again for longer" steps, how shortcuts react, the widget layouts and the automation API. It
-defines small interfaces (`ScreenKeeper`, `DeviceClock`, `PowerSource`, `EventLog`) that `:app` implements with the
-platform APIs, next to the Jetpack Compose UI.
+### Following a timer through the code
+
+1. A tap in the app reaches `MainViewModel`. The tile and widget share `tapShortcut`, and the automation receiver uses
+   `Automation.parse`. Each entry point calls `Context.awakeTimer()` in `CaffeineDose.kt` to connect the same Kotlin
+   timer logic to Android.
+2. `AwakeTimer` in `:core` reads the current settings, checks notification and power requirements, and computes a
+   monotonic deadline. It returns a `StartResult` so the caller can show the timer, request permission or explain a refusal.
+3. `ServiceScreenKeeper` publishes the requested timer to the process-wide `AwakeState.timers` flow. On a new start it
+   requests a foreground service. If Android refuses the request, the keeper restores the previous timer. A stop that
+   arrives before foreground promotion is deferred until the service has fulfilled Android’s startup requirement.
+4. `AwakeService.update` applies the latest state to the wake lock, overlay and notification on the main thread. A
+   notification dismissal carries the deadline displayed when it was posted. The receiver passes it to `AwakeTimer.end`
+   so a delayed dismissal of an earlier deadline can be ignored.
+5. The activity observes the state flow. Its visible countdown derives the remaining time from the same deadline.
+   The launcher owns the widget views, so they can outlive the app process. `AwakeWidget` schedules a non-waking,
+   inexact refresh at the deadline, including the safety deadline of a charging session.
+
+The core tests use a fake clock, screen keeper and power source. Use them when changing timer policy or duration
+boundaries. Use an Android test for behavior that depends on framework identity, activity recreation or system services.
 
 ## Building
 
-Requires JDK 17+ and the Android SDK (API 37). `./gradlew assembleDebug test lint` builds, tests and lints (lint and
-Kotlin warnings are errors). CI does the same, plus [ktlint](https://pinterest.github.io/ktlint/), on pushes to `main` and
-pull requests that change more than documentation, and [zizmor](https://docs.zizmor.sh/) when workflows change; other
-branches are checked on demand (Actions → CI → Run workflow). The [device test](.github/workflows/device-test.yml) (Actions → Device
-test → Run workflow) checks on an emulator, second by second, that the screen really stays on, then is released;
-[its script](.github/scripts/device-test.sh) also runs against a connected device.
+CI uses JDK 25 and Android SDK Platform 37.0. Run these commands from the repository root with the Gradle wrapper.
+
+| Command | What it checks |
+| --- | --- |
+| `./gradlew :core:test` | Timer rules and duration calculations on the JVM |
+| `./gradlew assembleDebug test lint` | Debug APK, unit tests and Android lint. Kotlin and lint warnings fail the build. |
+| `./gradlew connectedDebugAndroidTest` | Duration entry, activity recreation and notification dismissal tokens on a connected emulator |
+
+CI also runs ktlint on source changes and zizmor on workflow changes. The **Device test** workflow runs the Android
+tests and then samples screen state, wake locks and the foreground service through start, stop and expiry. To repeat
+the screen-state scenarios locally, use a disposable emulator. The script changes its lock and screen timeout
+settings. [Device workflow](.github/workflows/device-test.yml) · [Scenario script](.github/scripts/device-test.sh)
 
 Signing release builds and publishing releases are described in [RELEASING.md](RELEASING.md).
 

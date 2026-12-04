@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import io.github.abhik9.caffeinedose.EXTRA_DEADLINE
 import io.github.abhik9.caffeinedose.awakeTimer
 import io.github.abhik9.caffeinedose.diagnostics.diagnostics
@@ -28,14 +29,16 @@ class DoseActionReceiver : BroadcastReceiver() {
             PendingIntent.getBroadcast(context, 0, intent(context, action), PendingIntent.FLAG_IMMUTABLE)
 
         /**
-         * There is only ever one such [PendingIntent]: [PendingIntent.FLAG_UPDATE_CURRENT] updates the deadline of the
-         * instance already referenced by the posted notification.
+         * Android excludes extras when matching pending intents. Include the deadline in the identity so a dismissal
+         * already in flight still carries the deadline of the notification the user actually dismissed.
          */
         fun dismissIntent(context: Context, deadline: Long): PendingIntent = PendingIntent.getBroadcast(
             context,
             0,
-            intent(context, ACTION_DISMISSED).putExtra(EXTRA_DEADLINE, deadline),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            intent(context, ACTION_DISMISSED)
+                .setData(Uri.fromParts("caffeinedose", deadline.toString(), null))
+                .putExtra(EXTRA_DEADLINE, deadline),
+            PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
