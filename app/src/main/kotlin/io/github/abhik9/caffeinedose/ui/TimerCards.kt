@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +39,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.abhik9.caffeinedose.R
 import io.github.abhik9.caffeinedose.core.DurationSetting
 import io.github.abhik9.caffeinedose.core.Timer
@@ -59,11 +63,16 @@ private val PRESETS_MINUTES = listOf(5, 15, 30, 60, 120, 240)
  */
 @Composable
 private fun rememberRemaining(timer: Timer, elapsedNow: () -> Long): Duration {
-    val remaining by produceState((timer.deadline - elapsedNow()).milliseconds, timer.deadline) {
-        while (true) {
-            value = (timer.deadline - elapsedNow()).milliseconds
-            val untilNextSecond = value.inWholeMilliseconds % 1_000
-            delay(if (untilNextSecond > 0) untilNextSecond.milliseconds else 1.seconds)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val remaining by produceState((timer.deadline - elapsedNow()).milliseconds, timer.deadline, lifecycle) {
+        // The service owns expiration. Only the visible countdown needs one-second ticks.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = (timer.deadline - elapsedNow()).coerceAtLeast(0).milliseconds
+                if (value == Duration.ZERO) break
+                val untilNextSecond = value.inWholeMilliseconds % 1_000
+                delay(if (untilNextSecond > 0) untilNextSecond.milliseconds else 1.seconds)
+            }
         }
     }
     return remaining
@@ -109,7 +118,8 @@ internal fun TimerCard(state: MainUiState, actions: MainActions, elapsedNow: () 
             return@Column
         }
         val remaining = rememberRemaining(timer, elapsedNow)
-        val remainingDescription = stringResource(R.string.timer_remaining_description, formatMinutes(ceilMinutes(remaining)))
+        val remainingDescription =
+            stringResource(R.string.timer_remaining_description, formatMinutes(if (remaining.isPositive()) ceilMinutes(remaining) else 0))
         val context = LocalContext.current
         val endsAt = remember(timer.endsAt) { context.endTime(timer) }
         val increment = state.settings.minutes(DurationSetting.INCREMENT)
@@ -120,7 +130,7 @@ internal fun TimerCard(state: MainUiState, actions: MainActions, elapsedNow: () 
             text = formatCountdown(remaining),
             style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
             // Don't read every tick out loud.
-            modifier = Modifier.semantics { contentDescription = remainingDescription },
+            modifier = Modifier.clearAndSetSemantics { contentDescription = remainingDescription },
         )
         Text(stringResource(R.string.until, endsAt), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(16.dp))
