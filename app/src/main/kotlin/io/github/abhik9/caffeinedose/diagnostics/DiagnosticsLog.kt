@@ -39,6 +39,7 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
 
     private val current = File(dir, "diagnostics.log")
     private val previous = File(dir, "diagnostics.1.log")
+
     // Export holds the same lock as rotation so the previous and current files stay in order throughout the copy.
     private val lock = Any()
 
