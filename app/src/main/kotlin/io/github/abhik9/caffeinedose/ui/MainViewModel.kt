@@ -60,13 +60,17 @@ data class MainUiState(
     val dynamicColorAvailable: Boolean = SDK_INT >= S,
 )
 
+/**
+ * Combines preference snapshots and the process-wide timer for [MainScreen]. Timer commands from other entry points
+ * arrive through [AwakeState.timers]. The activity calls [refresh] on resume to pick up system permission changes.
+ */
 class MainViewModel(application: Application) : AndroidViewModel(application), MainActions {
 
     private val settings = SettingsStore.from(application)
     private val timer = application.awakeTimer()
     private val diagnostics = application.diagnostics
 
-    /** Permissions last seen, to record their changes (e.g. from the system settings). Written off the main thread. */
+    /** Permissions in the last snapshot, used to record transitions across the initial read and subsequent flow emissions. */
     @Volatile
     private var permissions: String? = null
 
@@ -81,7 +85,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
 
     private val blockedRequirements = Channel<Requirement>(Channel.CONFLATED)
 
-    /** What the user must resolve before a requested operation can run. */
+    /** One-shot permission prompts for the activity. The persistent warning card reads [MainUiState.missingRequirement]. */
     val blocked: Flow<Requirement> = blockedRequirements.receiveAsFlow()
 
     private fun uiState(userSettings: UserSettings, running: Timer? = timer.current()): MainUiState {

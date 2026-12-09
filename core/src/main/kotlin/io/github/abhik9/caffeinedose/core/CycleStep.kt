@@ -24,7 +24,7 @@ sealed interface CycleStep {
             }
         }
 
-        /** Reads [encode]d steps: anything but a [CHOICES] is dropped, and without any, the [DEFAULT] steps are used. */
+        /** Reads saved steps in ascending order. Unknown values are skipped and an empty result uses [DEFAULT]. */
         fun decode(text: String?): List<CycleStep> = text.orEmpty().split(",")
             .mapNotNull { token -> if (token == WHILE_CHARGING) WhileCharging else token.toIntOrNull()?.let(::Minutes) }
             .filter { it in CHOICES }

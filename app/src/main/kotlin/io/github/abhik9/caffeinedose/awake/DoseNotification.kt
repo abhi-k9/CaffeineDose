@@ -61,6 +61,7 @@ internal object DoseNotification {
             .setContentTitle(context.getString(R.string.notification_title))
             .setSubText(context.untilText(timer))
             .setShowWhen(timed)
+            // Android draws the ticking chronometer from this wall-clock timestamp. The service schedules expiry separately.
             .setWhen(timer.endsAt)
             .setUsesChronometer(timed)
             .setChronometerCountDown(timed)

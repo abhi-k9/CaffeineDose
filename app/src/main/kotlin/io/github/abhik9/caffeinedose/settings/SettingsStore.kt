@@ -36,7 +36,7 @@ data class UserSettings(
 
 /**
  * User settings, stored in [SharedPreferences]: they are read synchronously by broadcast receivers and the tile.
- * Every read is validated, so that a corrupted or tampered file can only fall back to the defaults.
+ * Typed getters supply defaults for missing or mistyped values. Numeric settings are clamped to their supported ranges.
  */
 class SettingsStore private constructor(
     private val prefs: SharedPreferences,
@@ -76,6 +76,7 @@ class SettingsStore private constructor(
 
     fun setMinutes(setting: DurationSetting, minutes: Int) = prefs.edit { putInt(setting.key, setting.sanitize(minutes)) }
 
+    /** Translate the stored preferences into core policy. Disabled options keep their saved values for the settings screen. */
     fun timerSettings(): TimerSettings = TimerSettings.ofMinutes(::minutes).copy(
         battery = BatteryLimits(stopAtPercent = lowBatteryPercent.takeIf { lowBatteryStop }, stopOnBatterySaver = stopOnBatterySaver),
         cycle = if (cycleEnabled) cycleSteps else emptyList(),
@@ -144,7 +145,7 @@ class SettingsStore private constructor(
         cycleSteps = cycleSteps,
     )
 
-    /** Emits the current settings, then every change. */
+    /** Subscribers receive complete snapshots. A slow collector can skip intermediate edits and still render the latest settings. */
     val changes: Flow<UserSettings> = callbackFlow {
         // The listener is referenced until the flow completes: SharedPreferences only keeps weak references.
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(snapshot()) }

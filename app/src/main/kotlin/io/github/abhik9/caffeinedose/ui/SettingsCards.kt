@@ -193,6 +193,7 @@ internal fun AutomationCard(state: MainUiState, actions: MainActions, modifier: 
     )
 }
 
+/** The whole row owns the toggle and its accessibility role so a screen reader encounters one switch per setting. */
 @Composable
 private fun SwitchItem(
     @StringRes title: Int,

@@ -20,7 +20,8 @@ object Automation {
     const val EXTRA_DURATION = "duration"
 
     /**
-     * @param durationSeconds the [EXTRA_DURATION] extra, `null` when missing. It is clamped to ±[MAX_TIMER_DURATION].
+     * A missing or zero duration selects the configured default for START and a zero adjustment for UPDATE.
+     * @param durationSeconds the [EXTRA_DURATION] extra in seconds, clamped to ±[MAX_TIMER_DURATION].
      * @return the command to execute, or `null` for an unknown [action].
      */
     fun parse(action: String?, durationSeconds: Long?): TimerCommand? {

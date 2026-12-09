@@ -3,6 +3,7 @@
 # timer runs (screen state, wake lock, overlay, process, foreground service, notification), and that everything is
 # released once it ends. The app's own diagnostics log is collected: debug builds record it by default.
 #
+# Use a disposable emulator. The scenarios change the screen timeout, lock settings and overlay permission.
 # Usage: device-test.sh <debug APK> [output directory]
 set -euo pipefail
 
@@ -52,7 +53,7 @@ automation() { # <action> [duration in seconds]
   device am broadcast -n "$receiver" -a "$ns.action.$1" "${extras[@]}" > /dev/null
 }
 
-# Starts a timer from the app, then leaves it, as a user would.
+# Bring the app to the foreground so Android permits the automation START, then sample the service with the app in the background.
 start_from_app() { # <duration in seconds>
   wake
   device am start -W -n "$pkg/$ns.ui.MainActivity" > /dev/null

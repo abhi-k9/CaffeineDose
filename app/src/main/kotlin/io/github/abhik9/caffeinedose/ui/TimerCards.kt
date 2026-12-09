@@ -129,7 +129,7 @@ internal fun TimerCard(state: MainUiState, actions: MainActions, elapsedNow: () 
         Text(
             text = formatCountdown(remaining),
             style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
-            // Don't read every tick out loud.
+            // Expose a minute-based description to accessibility services while the visible text counts seconds.
             modifier = Modifier.clearAndSetSemantics { contentDescription = remainingDescription },
         )
         Text(stringResource(R.string.until, endsAt), style = MaterialTheme.typography.bodyMedium)
