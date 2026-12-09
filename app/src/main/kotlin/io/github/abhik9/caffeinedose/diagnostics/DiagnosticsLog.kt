@@ -39,13 +39,15 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
 
     private val current = File(dir, "diagnostics.log")
     private val previous = File(dir, "diagnostics.1.log")
+    // Export holds the same lock as rotation so the previous and current files stay in order throughout the copy.
     private val lock = Any()
 
-    /** Writes never block the caller (often the main thread), and stay in order. */
+    /** Serializes background appends. Crash reporting can also append synchronously through [recordNow]. */
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "diagnostics").apply { isDaemon = true } }
 
     override fun record(message: () -> String) {
         if (!isEnabled()) return
+        // Capture the event time, caller thread and mutable timer state before work moves to the writer.
         val line = line(message)
         writer.execute { append(line) }
     }

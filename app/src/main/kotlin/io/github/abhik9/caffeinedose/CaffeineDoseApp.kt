@@ -5,6 +5,7 @@ import io.github.abhik9.caffeinedose.awake.DoseNotification
 import io.github.abhik9.caffeinedose.diagnostics.diagnostics
 import io.github.abhik9.caffeinedose.widget.AwakeWidget
 
+/** Runs on process startup, including a cold start from a widget or broadcast before any activity opens. */
 class CaffeineDoseApp : Application() {
 
     override fun onCreate() {

@@ -15,7 +15,7 @@ interface ScreenKeeper {
 
     /**
      * Keeps the screen awake until [Timer.deadline], replacing the current timer.
-     * @return `false` when the system refused it, e.g. when started from the background.
+     * @return `true` once the request is accepted. A refusal keeps the previous timer in effect.
      */
     fun hold(timer: Timer): Boolean
 

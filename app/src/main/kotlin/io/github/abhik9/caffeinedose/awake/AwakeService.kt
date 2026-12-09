@@ -96,7 +96,7 @@ class AwakeService : Service() {
     private lateinit var wakeLock: PowerManager.WakeLock
     private lateinit var overlay: ScreenOverlay
 
-    /** The timer shown by the notification, and held by the [wakeLock]. Like the fields below, main thread only. */
+    /** Timer last applied to the notification. It can lag behind [AwakeState.timer] while starts are queued. Main thread only. */
     private var held: Timer? = null
     private var inForeground = false
     private var lastStartId = 0
@@ -192,8 +192,8 @@ class AwakeService : Service() {
             getSystemService(NotificationManager::class.java).notify(DoseNotification.ID, DoseNotification.build(this, timer))
         }
         val remaining = timer.deadline - SystemClock.elapsedRealtime()
-        // The timeout is a safety net: the lock is never held past the deadline, even if this service misses a check.
-        // Timeouts don't elapse in deep sleep, hence the check on ACTION_SCREEN_ON.
+        // The lock has its own timeout in case the service misses a callback. Handler delays use uptime, which
+        // pauses during deep sleep. ACTION_SCREEN_ON rechecks the deadline against elapsedRealtime after waking.
         wakeLock.acquire(remaining)
         handler.postDelayed(check, remaining)
         handler.removeCallbacks(heartbeat)

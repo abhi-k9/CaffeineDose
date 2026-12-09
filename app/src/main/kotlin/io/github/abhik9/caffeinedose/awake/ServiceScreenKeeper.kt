@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The running timer. It lives in memory only, like the wake lock held by [AwakeService] in the same process: when the
- * process dies, both are gone, and there is nothing to clean up.
+ * The latest requested timer, shared by entry points in this process. The service reconciles it with its wake lock
+ * in onStartCommand. A second command can replace or clear this value before the first intent is delivered.
  */
 internal object AwakeState {
     private val timerFlow = MutableStateFlow<Timer?>(null)
@@ -66,7 +66,7 @@ internal class ServiceScreenKeeper(private val context: Context) : ScreenKeeper 
     override fun release() {
         context.diagnostics.record { "keeper: release ${AwakeState.timer}" }
         AwakeState.timer = null
-        // Otherwise, the service stops itself once it has called startForeground(), as the timer is gone.
+        // Clear the visible timer immediately. A pending foreground start must post its notification before the service stops.
         if (AwakeState.pendingForegroundStarts == 0) context.stopService(AwakeService.intent(context))
     }
 }

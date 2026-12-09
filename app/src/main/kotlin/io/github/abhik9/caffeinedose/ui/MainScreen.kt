@@ -60,6 +60,9 @@ interface MainActions {
 }
 
 /**
+ * Keeps dialog selection across activity recreation. The cards render [state] and send changes through [actions].
+ * Activity-owned operations such as requesting permission are passed in as callbacks.
+ *
  * @param onResolve asks the user to resolve a [Requirement] (permission prompt or system settings).
  * @param onAllowOverlay opens the "Display over other apps" system settings.
  * @param onExportDiagnostics asks the user where to export the diagnostics.

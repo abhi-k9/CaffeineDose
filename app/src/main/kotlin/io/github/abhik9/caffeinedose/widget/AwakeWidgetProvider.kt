@@ -14,6 +14,7 @@ class AwakeWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
         AwakeWidget.update(context, manager, context.awakeTimer().current()) { ids }
 
+    /** Android calls this when the last instance is removed. All widget instances share one refresh alarm. */
     override fun onDisabled(context: Context) = AwakeWidget.cancelRefresh(context)
 
     /** Before Android 12, a resized widget needs the layout of its new size. */

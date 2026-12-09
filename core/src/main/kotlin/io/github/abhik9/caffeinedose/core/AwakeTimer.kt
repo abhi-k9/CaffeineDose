@@ -100,6 +100,7 @@ class AwakeTimer(
         return StartResult.Stopped
     }
 
+    /** Automation toggles the default timer. Tile and widget taps use [tap] to honor the configured cycle. */
     fun toggle(): StartResult = if (current() == null) start() else stopped()
 
     /**
@@ -151,8 +152,8 @@ class AwakeTimer(
     fun refresh(): StartResult? = adjust(Duration.ZERO)
 
     /**
-     * Ends the timer whose deadline is [deadline]: it expired, its notification was dismissed, or the screen was turned
-     * off. A stale signal never ends a newer timer.
+     * Ends the timer matching [deadline] on expiry or notification dismissal. An event carrying an older deadline
+     * can arrive after an extension. Screen-off and explicit stop commands use [stop] to end the current timer.
      * @return whether the timer has been ended.
      */
     fun end(deadline: Long): Boolean {
