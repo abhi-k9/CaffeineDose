@@ -9,6 +9,8 @@ Download it from the [latest release](https://github.com/abhi-k9/CaffeineDose/re
 [verifying a download](#verifying-a-download)). It is a sibling of [ZzzTimer](https://github.com/abhi-k9/ZzzTimer): where
 ZzzTimer acts when the timer *ends*, CaffeineDose holds the screen *while* it runs (see [NOTICE](NOTICE)).
 
+For a first development build, start with [Building](#building).
+
 ## Usage
 
 - **Quick Settings tile**: tap to keep the screen on for the default duration, tap again to stop.
@@ -38,8 +40,8 @@ app (see [how it works](#how-it-works)).
 ## Automation
 
 Tools like [Tasker](https://tasker.joaoapps.com/) or `adb` can control the timer with explicit broadcasts to
-`io.github.abhik9.caffeinedose/.automation.AutomationReceiver` (`io.github.abhik9.caffeinedose.debug/…` for debug
-builds). This can be turned off in the app settings.
+`io.github.abhik9.caffeinedose/.automation.AutomationReceiver` for release builds. For a debug build, use
+`io.github.abhik9.caffeinedose.debug/io.github.abhik9.caffeinedose.automation.AutomationReceiver`. This can be turned off in the app settings.
 
 | Action (`io.github.abhik9.caffeinedose.action.…`) | Effect                                                         |
 |---------------------------------------------------|----------------------------------------------------------------|
@@ -78,8 +80,8 @@ export starts with a snapshot of the app and device state. It is off by default 
   With the optional *Display over other apps* permission, the service also shows an invisible, untouchable 1×1 window
   with [`FLAG_KEEP_SCREEN_ON`](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#FLAG_KEEP_SCREEN_ON),
   which the window manager always honors.
-- The service is the timer's source of truth: the timer, the wake lock and the window only live in its process's memory.
-  Nothing is persisted, so the screen can never stay on by accident after a crash or a reboot.
+- The app keeps the requested timer in process memory. The service owns the wake lock and overlay. Android releases
+  both when the process dies, and the next process starts with an idle timer.
 - The deadline is tracked on the monotonic `elapsedRealtime` clock: changing the time or time zone doesn't affect it.
   The wake lock times out at the deadline as a safety net, and is released with
   [`ON_AFTER_RELEASE`](https://developer.android.com/reference/android/os/PowerManager#ON_AFTER_RELEASE): the screen then
@@ -99,8 +101,8 @@ export starts with a snapshot of the app and device state. It is off by default 
 2. `AwakeTimer` in `:core` reads the current settings, checks notification and power requirements, and computes a
    monotonic deadline. It returns a `StartResult` so the caller can show the timer, request permission or explain a refusal.
 3. `ServiceScreenKeeper` publishes the requested timer to the process-wide `AwakeState.timers` flow. On a new start it
-   requests a foreground service. If Android refuses the request, the keeper restores the previous timer. A stop that
-   arrives before foreground promotion is deferred until the service has fulfilled Android’s startup requirement.
+   requests a foreground service. If Android refuses the request, the keeper restores the previous timer. A stop clears the
+   requested timer immediately. If a foreground start is pending, the service posts its notification before stopping.
 4. `AwakeService.update` applies the latest state to the wake lock, overlay and notification on the main thread. A
    notification dismissal carries the deadline displayed when it was posted. The receiver passes it to `AwakeTimer.end`
    so a delayed dismissal of an earlier deadline can be ignored.
@@ -113,7 +115,42 @@ boundaries. Use an Android test for behavior that depends on framework identity,
 
 ## Building
 
-CI uses JDK 25 and Android SDK Platform 37.0. Run these commands from the repository root with the Gradle wrapper.
+### First debug run
+
+1. Clone the repository and enter the directory containing `gradlew` and `settings.gradle.kts`.
+
+   ```sh
+   git clone https://github.com/abhi-k9/CaffeineDose.git
+   cd CaffeineDose
+   ```
+
+2. Use JDK 25 to match CI. In Android Studio, open this directory, select the Gradle JDK, and install Android SDK
+   Platform 37.0 and Platform-Tools through SDK Manager. For a terminal build, set `JAVA_HOME` to the JDK and
+   `ANDROID_HOME` to the SDK directory. On Windows, use `gradlew.bat` for the wrapper commands below.
+3. Run the JVM tests and build the debug APK. This step works without a connected device.
+
+   ```sh
+   ./gradlew :core:test :app:assembleDebug
+   ```
+
+   The APK is at `app/build/outputs/apk/debug/app-debug.apk`. The debug application ID ends in `.debug`, so it can be
+   installed alongside the release.
+4. Start an emulator (API 26 or newer) or connect a device with USB debugging enabled. Run the `app` configuration
+   in Android Studio, or run `./gradlew :app:installDebug` and open CaffeineDose from the launcher. Start a one-minute
+   timer. If the app asks for notification permission, grant it and tap the start button again. Press Home and check
+   the countdown in the notification. Tap **Stop** to return to the usual screen timeout.
+
+### Where to make a change
+
+| If you are changing… | Start here |
+| --- | --- |
+| When a timer starts, stops or can be adjusted | [AwakeTimer.kt](core/src/main/kotlin/io/github/abhik9/caffeinedose/core/AwakeTimer.kt) and its [JVM tests](core/src/test/kotlin/io/github/abhik9/caffeinedose/core/AwakeTimerTest.kt) |
+| How a command reaches Android’s foreground service | [CaffeineDose.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/CaffeineDose.kt) wires up the core interfaces. [ServiceScreenKeeper.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/awake/ServiceScreenKeeper.kt) submits the request and [AwakeService.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/awake/AwakeService.kt) applies it. |
+| A preference or a control on the app screen | [SettingsStore.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/settings/SettingsStore.kt) reads and validates saved values. [MainViewModel.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/ui/MainViewModel.kt) exposes screen state and [MainScreen.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/ui/MainScreen.kt) connects it to the cards. |
+| Tile, widget or automation behavior | [Shortcuts.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/shortcut/Shortcuts.kt) handles a tile or widget tap. [Automation.kt](core/src/main/kotlin/io/github/abhik9/caffeinedose/core/Automation.kt) maps public broadcast actions and durations to timer commands. |
+| A report from a particular device | [DiagnosticsReport.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/diagnostics/DiagnosticsReport.kt) builds the device snapshot. [DiagnosticsLog.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/diagnostics/DiagnosticsLog.kt) records the sequence of events. |
+
+### Checking a change
 
 | Command | What it checks |
 | --- | --- |
