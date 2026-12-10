@@ -89,6 +89,9 @@
     <string name="diagnostics_export">Export log</string>
     <string name="diagnostics_export_description">Save it with device details to a file (%1$s)</string>
     <string name="diagnostics_clear">Clear log</string>
+    <string name="diagnostics_clear_title">Clear the diagnostics log?</string>
+    <string name="diagnostics_clear_description">This deletes the entries stored on this device.</string>
+    <string name="diagnostics_clear_failed">Could not clear the diagnostics log</string>
     <string name="diagnostics_exported">Diagnostics exported</string>
     <string name="diagnostics_export_failed">Could not export the diagnostics</string>
 

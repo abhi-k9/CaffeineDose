@@ -164,7 +164,7 @@ internal fun DiagnosticsCard(
         checked = state.settings.diagnosticsEnabled,
         onCheckedChange = actions::setDiagnosticsEnabled,
     )
-    // Only once something has been recorded.
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
     if (state.diagnosticsLogBytes > 0) {
         val size = Formatter.formatShortFileSize(LocalContext.current, state.diagnosticsLogBytes)
         SettingsDivider()
@@ -178,8 +178,24 @@ internal fun DiagnosticsCard(
         ListItem(
             headlineContent = { Text(stringResource(R.string.diagnostics_clear)) },
             colors = settingsItemColors(),
-            modifier = Modifier.clickable(onClick = actions::clearDiagnostics),
+            modifier = Modifier.clickable { confirmClear = true },
         )
+        if (confirmClear) {
+            AlertDialog(
+                onDismissRequest = { confirmClear = false },
+                title = { Text(stringResource(R.string.diagnostics_clear_title)) },
+                text = { Text(stringResource(R.string.diagnostics_clear_description)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmClear = false
+                        actions.clearDiagnostics()
+                    }) { Text(stringResource(R.string.diagnostics_clear)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClear = false }) { Text(stringResource(android.R.string.cancel)) }
+                },
+            )
+        }
     }
 }
 
