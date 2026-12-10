@@ -219,6 +219,21 @@ class AwakeTimerTest {
         }
 
         @Test
+        fun `elapsed time spent checking permissions never shifts an adjustment`() {
+            val slowKeeper = object : ScreenKeeper by keeper {
+                override fun isAvailable(): Boolean {
+                    clock.advance(1.seconds)
+                    return true
+                }
+            }
+            val slow = AwakeTimer(slowKeeper, clock, { settings })
+            val original = slow.start(3.minutes).started().deadline
+            assertEquals(original, slow.refresh().started().deadline)
+            assertEquals(original, slow.reduce().started().deadline)
+            assertEquals(original + settings.increment.inWholeMilliseconds, slow.extend().started().deadline)
+        }
+
+        @Test
         fun `adjustments read the latest settings`() {
             timer.start(20.minutes)
             settings = settings.copy(increment = 1.minutes)

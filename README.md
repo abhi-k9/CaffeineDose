@@ -70,6 +70,9 @@ overlay, the screen turning on and off, the power supply, a heartbeat while a ti
 export starts with a snapshot of the app and device state. It is off by default (on in debug builds), capped at about
 512 KB, and never leaves the device unless exported (see the [privacy policy](PRIVACY.md)).
 
+**Export log** shows the recorded size as entries arrive. **Clear log** asks for confirmation and deletes both local
+log files. If recording is still on, the next event starts a fresh log.
+
 ## How it works
 
 - `FLAG_KEEP_SCREEN_ON` only works while one of the app's windows is visible. To keep the screen on over other apps, a
@@ -99,7 +102,9 @@ export starts with a snapshot of the app and device state. It is off by default 
    `Automation.parse`. Each entry point calls `Context.awakeTimer()` in `CaffeineDose.kt` to connect the same Kotlin
    timer logic to Android.
 2. `AwakeTimer` in `:core` reads the current settings, checks notification and power requirements, and computes a
-   monotonic deadline. It returns a `StartResult` so the caller can show the timer, request permission or explain a refusal.
+   monotonic deadline. Each adjustment samples elapsed time once. Extending a live timer adds to its deadline, and
+   refreshing the notification keeps that deadline. Extending an overdue timed session starts counting from the tap.
+   It returns a `StartResult` so the caller can show the timer, request permission or explain a refusal.
 3. `ServiceScreenKeeper` publishes the requested timer to the process-wide `AwakeState.timers` flow. On a new start it
    requests a foreground service. If Android refuses the request, the keeper restores the previous timer. A stop clears the
    requested timer immediately. If a foreground start is pending, the service posts its notification before stopping.
@@ -112,6 +117,19 @@ export starts with a snapshot of the app and device state. It is off by default 
 
 The core tests use a fake clock, screen keeper and power source. Use them when changing timer policy or duration
 boundaries. Use an Android test for behavior that depends on framework identity, activity recreation or system services.
+
+### Following a diagnostics event
+
+`DiagnosticsLog.record` captures the timestamp and message on the calling thread while the event state is available.
+One background writer orders appends, exports and clears. A crash handler writes synchronously under the same file
+lock because the process may exit before queued work runs. Export copies the two local files oldest first, releases
+the lock, then writes to the document provider. The writer publishes the combined file size to `MainViewModel`.
+Permission checks run independently when the activity resumes or a timer action reports a missing permission.
+
+To change recording or rotation, start with [DiagnosticsLog.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/diagnostics/DiagnosticsLog.kt).
+[DiagnosticsLogTest.kt](app/src/androidTest/kotlin/io/github/abhik9/caffeinedose/DiagnosticsLogTest.kt) exercises the
+real file queue in a temporary directory. [TimerControlsTest.kt](app/src/androidTest/kotlin/io/github/abhik9/caffeinedose/TimerControlsTest.kt)
+covers the settings dialogs and activity recreation.
 
 ## Building
 

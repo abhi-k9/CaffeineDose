@@ -5,9 +5,16 @@ import android.os.SystemClock
 import android.util.Log
 import io.github.abhik9.caffeinedose.core.EventLog
 import io.github.abhik9.caffeinedose.settings.SettingsStore
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.time.OffsetDateTime
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.Executors
@@ -19,7 +26,11 @@ import java.util.concurrent.Executors
  * - Bounded: rotated into a single previous file once it reaches [MAX_FILE_BYTES].
  * - Cheap when disabled: messages are not even built.
  */
-class DiagnosticsLog private constructor(private val dir: File, private val isEnabled: () -> Boolean) : EventLog {
+class DiagnosticsLog internal constructor(
+    private val dir: File,
+    private val writer: ExecutorCoroutineDispatcher,
+    private val isEnabled: () -> Boolean,
+) : EventLog {
 
     companion object {
         private const val TAG = "CaffeineDose"
@@ -32,7 +43,8 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
         fun get(context: Context): DiagnosticsLog = instance ?: synchronized(this) {
             instance ?: context.applicationContext.let { app ->
                 val settings = SettingsStore.from(app)
-                DiagnosticsLog(File(app.noBackupFilesDir, "diagnostics")) { settings.diagnosticsEnabled }
+                val writer = Executors.newSingleThreadExecutor { Thread(it, "diagnostics").apply { isDaemon = true } }
+                DiagnosticsLog(File(app.noBackupFilesDir, "diagnostics"), writer.asCoroutineDispatcher()) { settings.diagnosticsEnabled }
             }.also { instance = it }
         }
     }
@@ -40,17 +52,22 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
     private val current = File(dir, "diagnostics.log")
     private val previous = File(dir, "diagnostics.1.log")
 
-    // Export holds the same lock as rotation so the previous and current files stay in order throughout the copy.
+    // Ordinary work goes through the FIFO writer. A crash handler can bypass it, so both paths lock the file pair.
     private val lock = Any()
 
-    /** Serializes background appends. Crash reporting can also append synchronously through [recordNow]. */
-    private val writer = Executors.newSingleThreadExecutor { Thread(it, "diagnostics").apply { isDaemon = true } }
+    private val bytes = MutableStateFlow(0L)
+
+    /** Load any previous session when the UI first needs its size. A shortcut with recording off needs no worker. */
+    val sizeBytes by lazy {
+        writer.executor.execute { synchronized(lock) { updateSize() } }
+        bytes.asStateFlow()
+    }
 
     override fun record(message: () -> String) {
         if (!isEnabled()) return
         // Capture the event time, caller thread and mutable timer state before work moves to the writer.
         val line = line(message)
-        writer.execute { append(line) }
+        writer.executor.execute { append(line) }
     }
 
     /** Something went wrong but is handled: logged to Logcat, and recorded. */
@@ -65,22 +82,33 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
         append(line(message))
     }
 
-    /** Size of the recorded log, in bytes. */
-    fun size(): Long = synchronized(lock) { current.length() + previous.length() }
-
-    /** Writes [header] then the whole log, oldest entries first. */
+    /** Capture both files after pending appends. The caller writes to the document provider on an I/O thread. */
     @Throws(IOException::class)
-    fun export(output: OutputStream, header: String) = synchronized(lock) {
+    suspend fun export(output: OutputStream, header: String) {
+        val contents = withContext(writer) {
+            synchronized(lock) { listOf(previous, current).filter(File::isFile).map(File::readBytes) }
+        }
+        // A slow destination must not block recording, rotation or a synchronous crash report.
         output.write("$header\n--- Log ---\n".toByteArray())
-        for (file in listOf(previous, current)) if (file.isFile) file.inputStream().use { it.copyTo(output) }
+        contents.forEach(output::write)
         output.flush()
     }
 
-    fun clear() {
+    /** Clearing shares the append queue so an entry recorded before confirmation cannot reappear afterwards. */
+    suspend fun clear(): Unit = withContext(writer) {
         synchronized(lock) {
-            previous.delete()
-            current.delete()
+            try {
+                Files.deleteIfExists(previous.toPath())
+                Files.deleteIfExists(current.toPath())
+            } finally {
+                updateSize()
+            }
         }
+    }
+
+    /** Called under the file lock so a synchronous crash append cannot publish an older size. */
+    private fun updateSize() {
+        bytes.value = current.length() + previous.length()
     }
 
     private fun line(message: () -> String): String {
@@ -99,12 +127,13 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
             try {
                 dir.mkdirs()
                 if (current.length() >= MAX_FILE_BYTES) {
-                    previous.delete()
-                    current.renameTo(previous)
+                    Files.move(current.toPath(), previous.toPath(), REPLACE_EXISTING)
                 }
                 current.appendText(line + "\n")
             } catch (e: IOException) {
                 Log.w(TAG, "Diagnostics not recorded", e)
+            } finally {
+                updateSize()
             }
         }
     }

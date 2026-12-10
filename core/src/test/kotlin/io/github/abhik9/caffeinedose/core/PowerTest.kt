@@ -134,6 +134,15 @@ class PowerTest {
         }
 
         @Test
+        fun `adjusting a charging timer at its safety deadline releases it`() {
+            power.pluggedIn = true
+            timer.startUntilUnplugged()
+            clock.advance(MAX_TIMER_DURATION)
+            assertEquals(StartResult.Stopped, timer.extend())
+            assertNull(keeper.held)
+        }
+
+        @Test
         fun `a timed start replaces it`() {
             power.pluggedIn = true
             timer.startUntilUnplugged()

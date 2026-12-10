@@ -2,10 +2,15 @@ package io.github.abhik9.caffeinedose
 
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import io.github.abhik9.caffeinedose.awake.DoseActionReceiver
 import io.github.abhik9.caffeinedose.system.durationText
@@ -36,6 +41,37 @@ class TimerControlsTest {
         screen.onNodeWithText(minuteLabel).performTextReplacement("1")
         screen.onNodeWithText(activity.getString(R.string.duration_range)).assertExists()
         screen.onNode(hasClickAction() and hasText(activity.getString(R.string.start_timer_title))).assertIsNotEnabled()
+    }
+
+    @Test
+    fun settingsValidateTheEntirePastedNumber() {
+        val title = screen.activity.getString(R.string.settings_initial)
+        screen.onNodeWithText(title).performScrollTo().performClick()
+        val field = screen.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        val ok = screen.onNodeWithText(screen.activity.getString(android.R.string.ok))
+        for (invalid in listOf("1.5", "-10", "10000")) {
+            field.performTextReplacement(invalid)
+            screen.onNodeWithText(invalid).assertExists()
+            ok.assertIsNotEnabled()
+        }
+        field.performTextReplacement("15")
+        ok.assertIsEnabled()
+    }
+
+    @Test
+    fun clearingDiagnosticsCanBeCancelledAfterRotation() {
+        val title = screen.activity.getString(R.string.diagnostics_clear_title)
+        val clear = screen.activity.getString(R.string.diagnostics_clear)
+        val cancel = screen.activity.getString(android.R.string.cancel)
+        // Debug builds record startup events. Wait for the writer to publish the first file size.
+        screen.waitUntil(5000) { screen.onAllNodes(hasText(clear)).fetchSemanticsNodes().isNotEmpty() }
+        screen.onNodeWithText(clear).performScrollTo().performClick()
+        screen.onNodeWithText(title).assertExists()
+        screen.activityRule.scenario.recreate()
+        screen.onNodeWithText(title).assertExists()
+        screen.onNode(hasText(cancel) and hasAnyAncestor(isDialog())).performClick()
+        screen.onNodeWithText(title).assertDoesNotExist()
+        screen.onNodeWithText(clear).assertExists()
     }
 
     @Test

@@ -1,0 +1,3 @@
+• Refreshing a timer keeps its original deadline. Charging timers honor their 24-hour limit during adjustments.
+• Numeric settings show invalid pasted values so you can correct them before saving.
+• Diagnostics show the live log size. Exports include queued entries, and clearing asks for confirmation.

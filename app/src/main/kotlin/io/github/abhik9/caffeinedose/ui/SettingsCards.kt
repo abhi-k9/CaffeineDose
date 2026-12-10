@@ -164,7 +164,7 @@ internal fun DiagnosticsCard(
         checked = state.settings.diagnosticsEnabled,
         onCheckedChange = actions::setDiagnosticsEnabled,
     )
-    // Only once something has been recorded.
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
     if (state.diagnosticsLogBytes > 0) {
         val size = Formatter.formatShortFileSize(LocalContext.current, state.diagnosticsLogBytes)
         SettingsDivider()
@@ -178,8 +178,24 @@ internal fun DiagnosticsCard(
         ListItem(
             headlineContent = { Text(stringResource(R.string.diagnostics_clear)) },
             colors = settingsItemColors(),
-            modifier = Modifier.clickable(onClick = actions::clearDiagnostics),
+            modifier = Modifier.clickable { confirmClear = true },
         )
+        if (confirmClear) {
+            AlertDialog(
+                onDismissRequest = { confirmClear = false },
+                title = { Text(stringResource(R.string.diagnostics_clear_title)) },
+                text = { Text(stringResource(R.string.diagnostics_clear_description)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmClear = false
+                        actions.clearDiagnostics()
+                    }) { Text(stringResource(R.string.diagnostics_clear)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClear = false }) { Text(stringResource(android.R.string.cancel)) }
+                },
+            )
+        }
     }
 }
 
@@ -351,6 +367,7 @@ private fun NumberDialog(
     onConfirm: (Int) -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf(initial.toString()) }
+    // Validate the entire draft. Stripping punctuation from a paste could turn 1.5 minutes into 15.
     val value = text.toIntOrNull()?.takeIf { it in range }
     val focusRequester = remember { FocusRequester() }
     AlertDialog(
@@ -359,7 +376,7 @@ private fun NumberDialog(
         text = {
             OutlinedTextField(
                 value = text,
-                onValueChange = { new -> text = new.filter(Char::isDigit).take(4) },
+                onValueChange = { text = it },
                 singleLine = true,
                 suffix = { Text(unit) },
                 isError = value == null,

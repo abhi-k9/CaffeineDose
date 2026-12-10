@@ -26,6 +26,7 @@ import io.github.abhik9.caffeinedose.settings.UserSettings
 import io.github.abhik9.caffeinedose.system.message
 import io.github.abhik9.caffeinedose.system.reportBlocked
 import io.github.abhik9.caffeinedose.system.toast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -34,12 +35,16 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -70,42 +75,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
     private val timer = application.awakeTimer()
     private val diagnostics = application.diagnostics
 
-    /** Permissions in the last snapshot, used to record transitions across the initial read and subsequent flow emissions. */
-    @Volatile
-    private var permissions: String? = null
-
-    /** What isn't observed (permissions, log size), to re-read: see [refresh]. */
+    /** Android exposes these permissions through binder calls. Read them on subscription and explicit refresh. */
     private val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val permissions = refreshes.onStart { emit(Unit) }
+        .map { timer.missingRequirement() to Settings.canDrawOverlays(application) }
+        .distinctUntilChanged()
+        .onEach { (missing, overlay) ->
+            diagnostics.record { "permissions: missing requirement=$missing, display over other apps=$overlay" }
+        }
+        .flowOn(Dispatchers.IO)
 
     val state: StateFlow<MainUiState> =
-        combine(settings.changes, AwakeState.timers, refreshes.onStart { emit(Unit) }) { current, running, _ -> uiState(current, running) }
-            // Reading the permissions is a binder call: keep it off the main thread.
-            .flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds.inWholeMilliseconds), uiState(settings.snapshot()))
+        combine(settings.changes, AwakeState.timers, permissions, diagnostics.sizeBytes) { current, running, grants, bytes ->
+            MainUiState(
+                timer = running,
+                settings = current,
+                missingRequirement = grants.first,
+                overlayAllowed = grants.second,
+                overlayNeeded = ScreenOverlay.isNeeded(),
+                diagnosticsLogBytes = bytes,
+            )
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5.seconds.inWholeMilliseconds),
+            MainUiState(timer = timer.current(), settings = settings.snapshot()),
+        )
 
     private val blockedRequirements = Channel<Requirement>(Channel.CONFLATED)
 
     /** One-shot permission prompts for the activity. The persistent warning card reads [MainUiState.missingRequirement]. */
     val blocked: Flow<Requirement> = blockedRequirements.receiveAsFlow()
 
-    private fun uiState(userSettings: UserSettings, running: Timer? = timer.current()): MainUiState {
-        val state = MainUiState(
-            timer = running,
-            settings = userSettings,
-            missingRequirement = timer.missingRequirement(),
-            overlayAllowed = Settings.canDrawOverlays(getApplication<Application>()),
-            overlayNeeded = ScreenOverlay.isNeeded(),
-            diagnosticsLogBytes = diagnostics.size(),
-        )
-        val current = "missing requirement=${state.missingRequirement}, display over other apps=${state.overlayAllowed}"
-        if (current != permissions) {
-            permissions = current
-            diagnostics.record { "permissions: $current" }
-        }
-        return state
-    }
-
-    /** Re-reads the permissions and the log size, e.g. when coming back from the system settings. */
+    /** Re-read system permissions after returning from Android settings or encountering a blocked action. */
     fun refresh() {
         refreshes.tryEmit(Unit)
     }
@@ -114,10 +115,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
     private inline fun perform(name: String, operation: () -> StartResult?) {
         diagnostics.record { "app: $name" }
         when (val result = operation()) {
-            is StartResult.Blocked -> blockedRequirements.trySend(result.requirement)
+            is StartResult.Blocked -> {
+                blockedRequirements.trySend(result.requirement)
+                refresh()
+            }
             else -> getApplication<Application>().reportBlocked(result)
         }
-        refresh()
     }
 
     override fun start(minutes: Int) = perform("start $minutes min") { timer.start(minutes.minutes) }
@@ -185,7 +188,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
     /** A running timer follows new battery settings right away, instead of at the next battery change. */
     private fun checkPower() {
         timer.checkPower()?.let { getApplication<Application>().toast(it.message) }
-        refresh()
     }
 
     override fun setDiagnosticsEnabled(enabled: Boolean) {
@@ -196,9 +198,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
     }
 
     override fun clearDiagnostics() {
-        viewModelScope.launch(Dispatchers.IO) {
-            diagnostics.clear()
-            refresh()
+        viewModelScope.launch {
+            try {
+                diagnostics.clear()
+            } catch (e: IOException) {
+                diagnostics.warn("diagnostics: clear failed", e)
+                getApplication<Application>().toast(R.string.diagnostics_clear_failed)
+            }
         }
     }
 
@@ -206,12 +212,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
     fun exportDiagnostics(destination: Uri) {
         viewModelScope.launch {
             val app = getApplication<Application>()
-            // No suspension point inside: catching everything can't swallow a cancellation.
             val exported = withContext(Dispatchers.IO) {
-                runCatching {
+                try {
                     val output = checkNotNull(app.contentResolver.openOutputStream(destination, "wt")) { "No output stream" }
                     output.use { diagnostics.export(it, DiagnosticsReport.header(app)) }
-                }.onFailure { diagnostics.warn("diagnostics: export failed", it) }.isSuccess
+                    true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    diagnostics.warn("diagnostics: export failed", e)
+                    false
+                }
             }
             app.toast(if (exported) R.string.diagnostics_exported else R.string.diagnostics_export_failed)
         }
