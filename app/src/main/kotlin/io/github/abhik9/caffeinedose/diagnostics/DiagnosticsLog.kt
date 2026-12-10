@@ -57,11 +57,10 @@ class DiagnosticsLog internal constructor(
 
     private val bytes = MutableStateFlow(0L)
 
-    /** Combined size of both files. Load any earlier session on the writer before processing new entries. */
-    val sizeBytes = bytes.asStateFlow()
-
-    init {
+    /** Load any previous session when the UI first needs its size. A shortcut with recording off needs no worker. */
+    val sizeBytes by lazy {
         writer.executor.execute { synchronized(lock) { updateSize() } }
+        bytes.asStateFlow()
     }
 
     override fun record(message: () -> String) {
@@ -96,7 +95,7 @@ class DiagnosticsLog internal constructor(
     }
 
     /** Clearing shares the append queue so an entry recorded before confirmation cannot reappear afterwards. */
-    suspend fun clear() = withContext(writer) {
+    suspend fun clear(): Unit = withContext(writer) {
         synchronized(lock) {
             try {
                 Files.deleteIfExists(previous.toPath())
