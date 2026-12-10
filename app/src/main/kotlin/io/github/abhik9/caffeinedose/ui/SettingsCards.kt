@@ -367,6 +367,7 @@ private fun NumberDialog(
     onConfirm: (Int) -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf(initial.toString()) }
+    // Validate the entire draft. Stripping punctuation from a paste could turn 1.5 minutes into 15.
     val value = text.toIntOrNull()?.takeIf { it in range }
     val focusRequester = remember { FocusRequester() }
     AlertDialog(
@@ -375,7 +376,7 @@ private fun NumberDialog(
         text = {
             OutlinedTextField(
                 value = text,
-                onValueChange = { new -> text = new.filter(Char::isDigit).take(4) },
+                onValueChange = { text = it },
                 singleLine = true,
                 suffix = { Text(unit) },
                 isError = value == null,

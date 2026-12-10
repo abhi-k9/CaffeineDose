@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -40,6 +41,21 @@ class TimerControlsTest {
         screen.onNodeWithText(minuteLabel).performTextReplacement("1")
         screen.onNodeWithText(activity.getString(R.string.duration_range)).assertExists()
         screen.onNode(hasClickAction() and hasText(activity.getString(R.string.start_timer_title))).assertIsNotEnabled()
+    }
+
+    @Test
+    fun settingsValidateTheEntirePastedNumber() {
+        val title = screen.activity.getString(R.string.settings_initial)
+        screen.onNodeWithText(title).performScrollTo().performClick()
+        val field = screen.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        val ok = screen.onNodeWithText(screen.activity.getString(android.R.string.ok))
+        for (invalid in listOf("1.5", "-10", "10000")) {
+            field.performTextReplacement(invalid)
+            screen.onNodeWithText(invalid).assertExists()
+            ok.assertIsNotEnabled()
+        }
+        field.performTextReplacement("15")
+        ok.assertIsEnabled()
     }
 
     @Test
