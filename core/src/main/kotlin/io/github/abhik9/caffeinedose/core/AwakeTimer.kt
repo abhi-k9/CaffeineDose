@@ -1,6 +1,7 @@
 package io.github.abhik9.caffeinedose.core
 
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
 /** Outcome of an operation that (re)starts the timer. */
@@ -66,9 +67,13 @@ class AwakeTimer(
         // In whole milliseconds, the resolution of the clocks: a shorter timer would have ended already.
         val millis = duration.coerceAtMost(MAX_TIMER_DURATION).inWholeMilliseconds
         if (millis <= 0) return stopped()
+        return holdIfAllowed(Timer(deadline = clock.elapsedMillis() + millis, endsAt = clock.wallMillis() + millis, untilUnplugged))
+    }
+
+    private fun holdIfAllowed(timer: Timer): StartResult {
         missingRequirement()?.let { return StartResult.Blocked(it) }
-        settings().battery.limit(power, untilUnplugged)?.let { return StartResult.Declined(it) }
-        return hold(Timer(deadline = clock.elapsedMillis() + millis, endsAt = clock.wallMillis() + millis, untilUnplugged))
+        settings().battery.limit(power, timer.untilUnplugged)?.let { return StartResult.Declined(it) }
+        return hold(timer)
     }
 
     private fun hold(timer: Timer): StartResult {
@@ -132,12 +137,16 @@ class AwakeTimer(
      */
     fun adjust(delta: Duration, mayEnd: Boolean = true): StartResult? {
         val current = current() ?: return null
-        if (current.untilUnplugged) return hold(current)
-        val left = current.remaining(clock)
-        log.record { "adjust($delta, mayEnd=$mayEnd): remaining=$left" }
-        val remaining = left.coerceAtLeast(Duration.ZERO)
-        val next = (remaining + delta).coerceAtMost(MAX_TIMER_DURATION)
-        return start(if (next.isPositive() || mayEnd) next else remaining)
+        // The deadline also identifies notification callbacks. Base the entire adjustment on one elapsed-clock
+        // sample so permission checks or logging cannot shift that identity during a refresh.
+        val now = clock.elapsedMillis()
+        val remaining = (current.deadline - now).coerceAtLeast(0).milliseconds
+        if (current.untilUnplugged) return if (remaining.isPositive()) hold(current) else stopped()
+        log.record { "adjust($delta, mayEnd=$mayEnd): remaining=$remaining" }
+        val requested = (remaining + delta).coerceAtMost(MAX_TIMER_DURATION).inWholeMilliseconds
+        val millis = if (requested > 0 || mayEnd) requested else remaining.inWholeMilliseconds
+        if (millis <= 0) return stopped()
+        return holdIfAllowed(Timer(deadline = now + millis, endsAt = clock.wallMillis() + millis))
     }
 
     fun extend(): StartResult? = adjust(settings().increment)
