@@ -19,11 +19,13 @@ For a first development build, start with [Building](#building).
   (15 min → 1 h → 4 h by default, possibly "while charging"), and a tap after the last one stops.
 - **Launcher shortcuts** (long press on the app icon, once the app has been opened): keep awake for 15 min, 1 h, while
   charging, or stop.
-- **Notification**: extend, reduce or stop the timer. Dismissing it (possible since Android 14) stops the timer, and so
-  does turning the screen off (e.g. with the power button), unless disabled in the settings.
-- **App** (launcher, notification tap, or long press on the tile): enter hours and minutes (up to 24 hours), choose a preset, or keep the screen on while
-  charging, configure the default duration and the `+` / `−` steps, the tile and widget steps, the behavior, the
-  battery limits, the theme, automation and diagnostics.
+- **Notification** lets you extend, reduce or stop a timer. The reduce action disappears when the remaining time
+  reaches your chosen step. Dismissing the notification (available since Android 14) stops the timer. Turning the
+  screen off also stops it unless you disable that setting.
+- **App** opens from the launcher, a notification tap or a long press on the tile. Choose a preset or enter hours and
+  minutes. For 90 minutes, enter 1 hour and 30 minutes. A blank field counts as zero. The maximum is 24 hours.
+  Correct any highlighted values or choose a preset to replace them. The cards below the timer control durations,
+  shortcuts, battery limits, appearance, automation and diagnostics.
 
 **While charging**: keep the screen on until the charger is unplugged (for at most 24 hours), from the app, with
 automation, or as a step of the tile and widget.
@@ -108,12 +110,17 @@ log files. If recording is still on, the next event starts a fresh log.
 3. `ServiceScreenKeeper` publishes the requested timer to the process-wide `AwakeState.timers` flow. On a new start it
    requests a foreground service. If Android refuses the request, the keeper restores the previous timer. A stop clears the
    requested timer immediately. If a foreground start is pending, the service posts its notification before stopping.
-4. `AwakeService.update` applies the latest state to the wake lock, overlay and notification on the main thread. A
-   notification dismissal carries the deadline displayed when it was posted. The receiver passes it to `AwakeTimer.end`
-   so a delayed dismissal of an earlier deadline can be ignored.
-5. The activity observes the state flow. Its visible countdown derives the remaining time from the same deadline.
-   The launcher owns the widget views, so they can outlive the app process. `AwakeWidget` schedules a non-waking,
-   inexact refresh at the deadline, including the safety deadline of a charging session.
+4. `AwakeService.update` applies the latest state to the wake lock, overlay and notification on the main thread.
+   The lock timeout spans the remaining duration. For a 30-minute timer with a 10-minute reduction step,
+   `DoseNotification` requests a check after 20 minutes to remove the reduce action. The next check ends the timer.
+   A delayed dismissal carries its original deadline so `AwakeTimer.end` can ignore it after an extension.
+5. The activity counts down to `Timer.deadline`. When Android reports a clock or time zone change, the service
+   recalculates the display timestamp (`endsAt`) and refreshes the notification and shortcuts. The elapsed deadline
+   also identifies the editor draft, so a clock change preserves an edit in progress.
+6. `AwakeTimer.onChange` triggers `refreshShortcuts` after a successful tap. It updates all widgets in one pass.
+   Only the open tile needs immediate feedback from `ShortcutHost.render`. The launcher owns the widget views, so
+   they can outlive the app process. `AwakeWidget` schedules one non-waking, inexact refresh at the deadline,
+   including the safety deadline of a charging session.
 
 The core tests use a fake clock, screen keeper and power source. Use them when changing timer policy or duration
 boundaries. Use an Android test for behavior that depends on framework identity, activity recreation or system services.
@@ -162,6 +169,7 @@ covers the settings dialogs and activity recreation.
 
 | If you are changing… | Start here |
 | --- | --- |
+| Duration entry and feedback | [TimerCards.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/ui/TimerCards.kt) holds the draft across rotation. [DurationDraft](core/src/main/kotlin/io/github/abhik9/caffeinedose/core/Durations.kt) validates both fields and the combined duration. |
 | When a timer starts, stops or can be adjusted | [AwakeTimer.kt](core/src/main/kotlin/io/github/abhik9/caffeinedose/core/AwakeTimer.kt) and its [JVM tests](core/src/test/kotlin/io/github/abhik9/caffeinedose/core/AwakeTimerTest.kt) |
 | How a command reaches Android’s foreground service | [CaffeineDose.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/CaffeineDose.kt) wires up the core interfaces. [ServiceScreenKeeper.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/awake/ServiceScreenKeeper.kt) submits the request and [AwakeService.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/awake/AwakeService.kt) applies it. |
 | A preference or a control on the app screen | [SettingsStore.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/settings/SettingsStore.kt) reads and validates saved values. [MainViewModel.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/ui/MainViewModel.kt) exposes screen state and [MainScreen.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/ui/MainScreen.kt) connects it to the cards. |
@@ -174,7 +182,7 @@ covers the settings dialogs and activity recreation.
 | --- | --- |
 | `./gradlew :core:test` | Timer rules and duration calculations on the JVM |
 | `./gradlew assembleDebug test lint` | Debug APK, unit tests and Android lint. Kotlin and lint warnings fail the build. |
-| `./gradlew connectedDebugAndroidTest` | Duration entry, activity recreation and notification dismissal tokens on a connected emulator |
+| `./gradlew connectedDebugAndroidTest` | Duration input, dialog recreation, notification actions and dismissal tokens, and diagnostics file ordering on an emulator |
 
 CI also runs ktlint on source changes and zizmor on workflow changes. The **Device test** workflow runs the Android
 tests and then samples screen state, wake locks and the foreground service through start, stop and expiry. To repeat

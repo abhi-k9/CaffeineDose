@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -15,6 +17,27 @@ class DurationsTest {
     @CsvSource("0, 1, 1", "1, 30, 90", "23, 59, 1439", "24, 0, 1440", "24, 1,", "0, 0,", "0, 60,", "-1, 30,", "2147483647, 0,")
     fun `duration fields cover the full timer range`(hours: Int, minutes: Int, expected: Int?) =
         assertEquals(expected, durationMinutes(hours, minutes))
+
+    @Test
+    fun `only blank components count as zero`() {
+        assertEquals(60, DurationDraft("1", "").totalMinutes)
+        assertEquals(15, DurationDraft("", "15").totalMinutes)
+        for (paste in listOf("1.5", "60", "-1", "99999999999999")) {
+            val draft = DurationDraft("1", paste)
+            assertNull(draft.totalMinutes)
+            assertTrue(draft.minutesError)
+            assertFalse(draft.hoursError)
+        }
+    }
+
+    @Test
+    fun `the draft marks both fields when only the combination is invalid`() {
+        for (draft in listOf(DurationDraft("24", "01"), DurationDraft("", ""))) {
+            assertNull(draft.totalMinutes)
+            assertTrue(draft.hoursError)
+            assertTrue(draft.minutesError)
+        }
+    }
 
     @Test
     fun `missing duration`() = assertNull(durationOfSeconds(0))

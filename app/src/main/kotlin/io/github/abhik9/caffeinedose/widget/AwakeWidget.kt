@@ -19,11 +19,11 @@ import androidx.annotation.ColorRes
 import androidx.annotation.IdRes
 import androidx.annotation.RequiresApi
 import io.github.abhik9.caffeinedose.R
-import io.github.abhik9.caffeinedose.awakeTimer
+import io.github.abhik9.caffeinedose.awake.AwakeState
 import io.github.abhik9.caffeinedose.core.Timer
 import io.github.abhik9.caffeinedose.core.WidgetLayout
 import io.github.abhik9.caffeinedose.diagnostics.diagnostics
-import io.github.abhik9.caffeinedose.shortcut.shortcutStateText
+import io.github.abhik9.caffeinedose.settings.SettingsStore
 import io.github.abhik9.caffeinedose.system.endTime
 
 /**
@@ -35,10 +35,10 @@ import io.github.abhik9.caffeinedose.system.endTime
  */
 internal object AwakeWidget {
 
-    /** Shows [timer] on every widget, or the idle state when `null`. */
-    fun updateAll(context: Context, timer: Timer? = context.awakeTimer().current()) {
+    /** Refresh every installed widget from the latest requested timer. */
+    fun updateAll(context: Context) {
         val manager = context.getSystemService(AppWidgetManager::class.java) ?: return
-        update(context, manager, timer) {
+        update(context, manager) {
             manager.getAppWidgetIds(ComponentName(context, AwakeWidgetProvider::class.java))
         }
     }
@@ -67,17 +67,22 @@ internal object AwakeWidget {
     private const val REFRESH_WINDOW = 10 * 60 * 1_000L
 
     /**
-     * Shows [timer] on the widgets [ids]. Never throws: widgets are updated after every timer operation, which must not
+     * Shows the current timer on the widgets [ids]. Widgets are updated after every timer operation, which must not
      * fail because of them.
      */
-    fun update(context: Context, manager: AppWidgetManager, timer: Timer?, ids: () -> IntArray) {
+    fun update(context: Context, manager: AppWidgetManager, ids: () -> IntArray) {
         try {
             val widgetIds = ids()
             if (widgetIds.isEmpty()) return
+            val timer = AwakeState.timer
+            val content = WidgetContent(context, timer)
             if (SDK_INT >= S) {
-                manager.updateAppWidget(widgetIds, responsiveViews(context, timer))
+                manager.updateAppWidget(widgetIds, content.responsiveViews())
             } else {
-                for (id in widgetIds) manager.updateAppWidget(id, views(context, layoutOf(context, manager.getAppWidgetOptions(id)), timer))
+                for (id in widgetIds) {
+                    val layout = layoutOf(context, manager.getAppWidgetOptions(id))
+                    manager.updateAppWidget(id, content.views(layout))
+                }
             }
             // Includes the first widget added mid-timer and the 24-hour safety deadline of charging timers.
             scheduleRefresh(context, timer)
@@ -85,11 +90,6 @@ internal object AwakeWidget {
             context.diagnostics.warn("widget: update failed", e)
         }
     }
-
-    /** Every layout, with the size it needs: the launcher shows the one that fits, also while the widget is resized. */
-    @RequiresApi(S)
-    private fun responsiveViews(context: Context, timer: Timer?) =
-        RemoteViews(WidgetLayout.entries.associate { SizeF(it.minWidthDp, it.minHeightDp) to views(context, it, timer) })
 
     /**
      * Before Android 12, the layout that fits the current size: in portrait, the widget is as wide as its minimum width
@@ -104,24 +104,47 @@ internal object AwakeWidget {
         return WidgetLayout.forSize(width.toFloat(), height.toFloat())
     }
 
-    private fun views(context: Context, layout: WidgetLayout, timer: Timer?): RemoteViews {
-        val content = if (timer != null) R.color.widget_on_content else R.color.widget_off_content
-        val background = if (timer != null) R.drawable.widget_background_on else R.drawable.widget_background_off
-        return RemoteViews(context.packageName, layout.resource).apply {
+    /** One tap token and formatted end time per update, shared by every widget and responsive layout. */
+    private class WidgetContent(private val context: Context, timer: Timer?) {
+        private val tap = WidgetToggleReceiver.pendingIntent(context)
+        private val content = if (timer != null) R.color.widget_on_content else R.color.widget_off_content
+        private val background = if (timer != null) R.drawable.widget_background_on else R.drawable.widget_background_off
+        private val state: String
+        private val description: String
+
+        init {
+            when {
+                timer == null -> {
+                    state = context.getString(R.string.shortcut_idle)
+                    description = context.getString(R.string.widget_description_off)
+                }
+                timer.untilUnplugged -> {
+                    state = context.getString(R.string.until_unplugged)
+                    description = context.getString(R.string.widget_description_unplugged)
+                }
+                else -> {
+                    val end = context.endTime(timer)
+                    state = context.getString(R.string.until, end)
+                    val cycle = SettingsStore.from(context).cycleEnabled
+                    description = context.getString(if (cycle) R.string.widget_description_cycle else R.string.widget_description_on, end)
+                }
+            }
+        }
+
+        /** The launcher chooses the largest layout that fits, including during a resize. */
+        @RequiresApi(S)
+        fun responsiveViews() = RemoteViews(WidgetLayout.entries.associate { SizeF(it.minWidthDp, it.minHeightDp) to views(it) })
+
+        fun views(layout: WidgetLayout) = RemoteViews(context.packageName, layout.resource).apply {
             setInt(android.R.id.background, "setBackgroundResource", background)
             setThemeColor(context, R.id.widget_icon, "setColorFilter", content)
             if (layout.showsTitle) setThemeColor(context, R.id.widget_title, "setTextColor", content)
             if (layout.showsState) {
-                setTextViewText(R.id.widget_state, context.shortcutStateText(timer))
+                setTextViewText(R.id.widget_state, state)
                 setThemeColor(context, R.id.widget_state, "setTextColor", content)
             }
-            val description = when {
-                timer == null -> context.getString(R.string.widget_description_off)
-                timer.untilUnplugged -> context.getString(R.string.widget_description_unplugged)
-                else -> context.getString(R.string.widget_description_on, context.endTime(timer))
-            }
             setContentDescription(android.R.id.background, description)
-            setOnClickPendingIntent(android.R.id.background, WidgetToggleReceiver.pendingIntent(context))
+            setOnClickPendingIntent(android.R.id.background, tap)
         }
     }
 

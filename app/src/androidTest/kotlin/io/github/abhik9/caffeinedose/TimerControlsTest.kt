@@ -1,7 +1,10 @@
 package io.github.abhik9.caffeinedose
 
+import android.os.SystemClock
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -13,6 +16,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import io.github.abhik9.caffeinedose.awake.DoseActionReceiver
+import io.github.abhik9.caffeinedose.awake.DoseNotification
+import io.github.abhik9.caffeinedose.core.DurationSetting
+import io.github.abhik9.caffeinedose.core.Timer
+import io.github.abhik9.caffeinedose.settings.SettingsStore
 import io.github.abhik9.caffeinedose.system.durationText
 import io.github.abhik9.caffeinedose.ui.MainActivity
 import org.junit.Assert.assertEquals
@@ -44,6 +51,31 @@ class TimerControlsTest {
     }
 
     @Test
+    fun malformedTimerDraftCannotStartThePreviousDurationAndAPresetRecovers() {
+        val activity = screen.activity
+        val minutes = screen.onNodeWithText(activity.getString(R.string.minutes_label))
+        val hours = screen.onNodeWithText(activity.getString(R.string.hours_label))
+        val start = hasClickAction() and hasText(activity.getString(R.string.start_timer_title))
+        val preset = durationText(activity.resources.configuration.locales[0], 15)
+
+        hours.performTextReplacement("1")
+        for (invalid in listOf("120", "1.5", "-1", "9999999999999")) {
+            minutes.performTextReplacement(invalid)
+            minutes.assertTextContains(invalid)
+            screen.onNode(start).assertIsNotEnabled()
+        }
+        minutes.performTextReplacement("")
+        screen.onNodeWithText(activity.getString(R.string.action_start, durationText(activity.resources.configuration.locales[0], 60)))
+            .assertIsEnabled()
+        hours.performTextReplacement("1.5")
+        screen.onNode(start).assertIsNotEnabled()
+        screen.onNodeWithText(preset).performScrollTo().performClick()
+        hours.assertTextContains("0").assertIsNotFocused()
+        minutes.assertTextContains("15")
+        screen.onNodeWithText(activity.getString(R.string.action_start, preset)).assertIsEnabled()
+    }
+
+    @Test
     fun settingsValidateTheEntirePastedNumber() {
         val title = screen.activity.getString(R.string.settings_initial)
         screen.onNodeWithText(title).performScrollTo().performClick()
@@ -72,6 +104,27 @@ class TimerControlsTest {
         screen.onNode(hasText(cancel) and hasAnyAncestor(isDialog())).performClick()
         screen.onNodeWithText(title).assertDoesNotExist()
         screen.onNodeWithText(clear).assertExists()
+    }
+
+    @Test
+    fun notificationSchedulesOneActionChangeBeforeExpiry() {
+        val activity = screen.activity
+        val minutes = SettingsStore.from(activity).minutes(DurationSetting.DECREMENT)
+        val decrement = minutes * 60_000L
+        val duration = decrement + 60_000L
+        val timer = Timer(SystemClock.elapsedRealtime() + duration, System.currentTimeMillis() + duration)
+        val early = DoseNotification.build(activity, timer)
+        assertEquals(timer.deadline - decrement, early.nextCheckAt)
+        assertEquals(3, early.notification.actions.size)
+        assertEquals(activity.getString(R.string.action_reduce, minutes), early.notification.actions[1].title.toString())
+
+        val short = Timer(SystemClock.elapsedRealtime() + decrement, System.currentTimeMillis() + decrement)
+        val late = DoseNotification.build(activity, short)
+        assertEquals(short.deadline, late.nextCheckAt)
+        assertEquals(2, late.notification.actions.size)
+        val charging = DoseNotification.build(activity, timer.copy(untilUnplugged = true))
+        assertEquals(timer.deadline, charging.nextCheckAt)
+        assertEquals(1, charging.notification.actions.size)
     }
 
     @Test

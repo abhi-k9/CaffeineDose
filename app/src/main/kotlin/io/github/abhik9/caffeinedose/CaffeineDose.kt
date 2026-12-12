@@ -13,7 +13,7 @@ import io.github.abhik9.caffeinedose.shortcut.refreshShortcuts
 /** Extra holding a [io.github.abhik9.caffeinedose.core.Timer.deadline] in intents. */
 internal const val EXTRA_DEADLINE = "io.github.abhik9.caffeinedose.extra.DEADLINE"
 
-private object SystemDeviceClock : DeviceClock {
+internal object SystemDeviceClock : DeviceClock {
     override fun wallMillis() = System.currentTimeMillis()
     override fun elapsedMillis() = SystemClock.elapsedRealtime()
 }

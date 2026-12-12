@@ -84,6 +84,21 @@ class CycleStepTest {
         }
 
         @Test
+        fun `timed steps skip system power queries when charging is irrelevant`() {
+            val unused = object : PowerSource by power {
+                override fun isPluggedIn(): Boolean = error("Unexpected charger query")
+            }
+            val shortcuts = AwakeTimer(keeper, clock, { settings }, power = unused)
+            settings = settings.copy(cycle = steps)
+            shortcuts.tap()
+            assertEquals(15.minutes, shortcuts.remaining())
+            settings = settings.copy(cycle = steps.filterIsInstance<CycleStep.Minutes>())
+            shortcuts.tap()
+            assertEquals(60.minutes, shortcuts.remaining())
+            assertEquals(StartResult.Stopped, shortcuts.tap())
+        }
+
+        @Test
         fun `steps through longer timers, then stops`() {
             settings = TimerSettings.DEFAULT.copy(cycle = steps)
             awake.tap()

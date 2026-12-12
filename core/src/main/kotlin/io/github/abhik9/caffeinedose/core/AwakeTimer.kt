@@ -116,7 +116,9 @@ class AwakeTimer(
         val steps = settings().cycle
         if (steps.isEmpty()) return toggle()
         val running = current()
-        val next = nextCycleStep(steps, running, running?.remaining(clock) ?: Duration.ZERO, power.isPluggedIn())
+        // Starting the first step checks its own power requirements. A charging session always stops on tap.
+        val checkCharger = running?.untilUnplugged == false && CycleStep.WhileCharging in steps
+        val next = nextCycleStep(steps, running, running?.remaining(clock) ?: Duration.ZERO, checkCharger && power.isPluggedIn())
         log.record { "tap: next step $next" }
         return when (next) {
             null -> stopped()

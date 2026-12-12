@@ -1,5 +1,6 @@
 package io.github.abhik9.caffeinedose.awake
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -17,6 +18,7 @@ import android.os.Process
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import io.github.abhik9.caffeinedose.EXTRA_DEADLINE
+import io.github.abhik9.caffeinedose.SystemDeviceClock
 import io.github.abhik9.caffeinedose.awakeTimer
 import io.github.abhik9.caffeinedose.core.AwakeTimer
 import io.github.abhik9.caffeinedose.core.Timer
@@ -98,6 +100,9 @@ class AwakeService : Service() {
 
     /** Timer last applied to the notification. It can lag behind [AwakeState.timer] while starts are queued. Main thread only. */
     private var held: Timer? = null
+
+    /** Elapsed time at which the posted notification loses its reduce action or the session expires. */
+    private var nextCheckAt = 0L
     private var inForeground = false
     private var lastStartId = 0
 
@@ -117,6 +122,8 @@ class AwakeService : Service() {
                     record { "screen on" }
                     update()
                 }
+
+                Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> refreshEndTime()
 
                 // Delivered right away once registered, as the battery state is a sticky broadcast.
                 Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_POWER_DISCONNECTED, PowerManager.ACTION_POWER_SAVE_MODE_CHANGED ->
@@ -141,6 +148,8 @@ class AwakeService : Service() {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
@@ -187,15 +196,21 @@ class AwakeService : Service() {
             record { "expired" }
             return
         }
-        if (repost || timer != held) {
-            held = timer
-            getSystemService(NotificationManager::class.java).notify(DoseNotification.ID, DoseNotification.build(this, timer))
+        if (repost || timer != held || SystemClock.elapsedRealtime() >= nextCheckAt) {
+            getSystemService(NotificationManager::class.java).notify(DoseNotification.ID, notification(timer))
         }
-        val remaining = timer.deadline - SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
+        val remaining = timer.deadline - now
+        // Posting can outlast a very short timer. Never request a wake lock with an expired timeout.
+        if (remaining <= 0) {
+            awakeTimer().end(timer.deadline)
+            return
+        }
         // The lock has its own timeout in case the service misses a callback. Handler delays use uptime, which
         // pauses during deep sleep. ACTION_SCREEN_ON rechecks the deadline against elapsedRealtime after waking.
         wakeLock.acquire(remaining)
-        handler.postDelayed(check, remaining)
+        // The earlier action refresh only affects the UI. Always give the lock the full timeout above.
+        handler.postDelayed(check, (nextCheckAt - now).coerceAtLeast(0L))
         handler.removeCallbacks(heartbeat)
         handler.postDelayed(heartbeat, HEARTBEAT_MS)
         syncOverlay()
@@ -214,9 +229,24 @@ class AwakeService : Service() {
         if (overlay.sync() != shown) record { if (shown) "overlay hidden" else "overlay shown" }
     }
 
-    private fun enterForeground(timer: Timer) {
-        val notification = DoseNotification.build(this, timer)
+    /** Reformat a live timer on every surface. A time zone change can leave the end timestamp itself unchanged. */
+    private fun refreshEndTime() {
+        val timer = AwakeState.timer ?: return
+        if (timer.untilUnplugged) return
+        AwakeState.timer = timer.withUpdatedWallTime(SystemDeviceClock)
+        update(repost = true)
+        if (AwakeState.timer != null) refreshShortcuts()
+    }
+
+    private fun notification(timer: Timer): Notification {
+        val content = DoseNotification.build(this, timer)
         held = timer
+        nextCheckAt = content.nextCheckAt
+        return content.notification
+    }
+
+    private fun enterForeground(timer: Timer) {
+        val notification = notification(timer)
         try {
             if (SDK_INT >= UPSIDE_DOWN_CAKE) {
                 startForeground(DoseNotification.ID, notification, FOREGROUND_SERVICE_TYPE_SPECIAL_USE)

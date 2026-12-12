@@ -25,4 +25,16 @@ interface DeviceClock {
 data class Timer(val deadline: Long, val endsAt: Long, val untilUnplugged: Boolean = false) {
     /** Signed time until [deadline]. A negative value tells the service that its expiry callback is late. */
     fun remaining(clock: DeviceClock): Duration = (deadline - clock.elapsedMillis()).milliseconds
+
+    /** Rebuild the displayed end time after a clock correction, retaining the identity of pending callbacks. */
+    fun withUpdatedWallTime(clock: DeviceClock): Timer = copy(endsAt = clock.wallMillis() + (deadline - clock.elapsedMillis()))
+
+    /**
+     * First instant when the notification's reduce action would end this timer. Once that point has passed,
+     * the next service check is expiry. Charging sessions never have adjustment actions.
+     */
+    fun reduceUntil(now: Long, decrement: Duration): Long? {
+        if (untilUnplugged) return null
+        return (deadline - decrement.inWholeMilliseconds).takeIf { it > now }
+    }
 }

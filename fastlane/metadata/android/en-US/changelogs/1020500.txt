@@ -1,0 +1,4 @@
+• The timer highlights invalid entries and keeps Start disabled until you correct them or choose a preset.
+• Long countdowns fit on one line, and screen readers announce what the adjustment buttons do.
+• The notification hides Reduce when too little time remains. End times update after clock and time zone changes.
+• Widget taps avoid duplicate redraws, and timed shortcuts skip unnecessary battery checks.

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -39,17 +41,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.abhik9.caffeinedose.R
+import io.github.abhik9.caffeinedose.core.DurationDraft
 import io.github.abhik9.caffeinedose.core.DurationSetting
 import io.github.abhik9.caffeinedose.core.Timer
 import io.github.abhik9.caffeinedose.core.ceilMinutes
-import io.github.abhik9.caffeinedose.core.durationMinutes
 import io.github.abhik9.caffeinedose.core.formatCountdown
 import io.github.abhik9.caffeinedose.system.endTime
 import kotlinx.coroutines.delay
+import java.time.ZoneId
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -121,13 +125,17 @@ internal fun TimerCard(state: MainUiState, actions: MainActions, elapsedNow: () 
         val remainingDescription =
             stringResource(R.string.timer_remaining_description, formatMinutes(if (remaining.isPositive()) ceilMinutes(remaining) else 0))
         val context = LocalContext.current
-        val endsAt = remember(timer.endsAt) { context.endTime(timer) }
+        // Changing zones updates the local label even if the UTC end timestamp stays the same.
+        val endsAt = remember(timer.endsAt, ZoneId.systemDefault()) { context.endTime(timer) }
         val increment = state.settings.minutes(DurationSetting.INCREMENT)
         val decrement = state.settings.minutes(DurationSetting.DECREMENT)
 
         Text(stringResource(R.string.timer_remaining), style = MaterialTheme.typography.labelLarge)
         Text(
             text = formatCountdown(remaining),
+            // A full-day countdown must stay together on narrow screens and with large system fonts.
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = MaterialTheme.typography.displayLarge.fontSize),
             style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
             // Expose a minute-based description to accessibility services while the visible text counts seconds.
             modifier = Modifier.clearAndSetSemantics { contentDescription = remainingDescription },
@@ -138,12 +146,27 @@ internal fun TimerCard(state: MainUiState, actions: MainActions, elapsedNow: () 
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilledTonalButton(onClick = actions::reduce, enabled = remaining > decrement.minutes) {
-                Text(stringResource(R.string.action_reduce, decrement))
-            }
-            FilledTonalButton(onClick = actions::extend) { Text(stringResource(R.string.action_extend, increment)) }
+            AdjustmentButton(
+                label = stringResource(R.string.action_reduce, decrement),
+                description = stringResource(R.string.reduce_description, formatMinutes(decrement)),
+                onClick = actions::reduce,
+                enabled = remaining > decrement.minutes,
+            )
+            AdjustmentButton(
+                label = stringResource(R.string.action_extend, increment),
+                description = stringResource(R.string.extend_description, formatMinutes(increment)),
+                onClick = actions::extend,
+            )
             OutlinedButton(onClick = actions::stop) { Text(stringResource(R.string.action_stop)) }
         }
+    }
+}
+
+/** Keep compact signs on screen and spell out the operation for screen readers that skip punctuation. */
+@Composable
+private fun AdjustmentButton(label: String, description: String, onClick: () -> Unit, enabled: Boolean = true) {
+    FilledTonalButton(onClick = onClick, enabled = enabled) {
+        Text(label, modifier = Modifier.clearAndSetSemantics { contentDescription = description })
     }
 }
 
@@ -179,13 +202,15 @@ internal fun StartTimerCard(state: MainUiState, actions: MainActions, elapsedNow
 private fun DurationEditor(initial: Int, running: Boolean, onStart: (Int) -> Unit) {
     var hours by rememberSaveable { mutableStateOf((initial / 60).toString()) }
     var minutes by rememberSaveable { mutableStateOf((initial % 60).toString()) }
-    // An empty component counts as zero, so users can enter just hours or just minutes.
-    val total = durationMinutes(hours.toIntOrNull() ?: 0, minutes.toIntOrNull() ?: 0)
+    val focus = LocalFocusManager.current
+    val draft = remember(hours, minutes) { DurationDraft(hours, minutes) }
+    val total = draft.totalMinutes
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PRESETS_MINUTES.forEach { preset ->
             FilterChip(
                 selected = total == preset,
                 onClick = {
+                    focus.clearFocus()
                     hours = (preset / 60).toString()
                     minutes = (preset % 60).toString()
                 },
@@ -194,13 +219,34 @@ private fun DurationEditor(initial: Int, running: Boolean, onStart: (Int) -> Uni
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        DurationField(hours, { hours = it }, stringResource(R.string.hours_label), ImeAction.Next, Modifier.weight(1f))
-        DurationField(minutes, { minutes = it }, stringResource(R.string.minutes_label), ImeAction.Done, Modifier.weight(1f))
+        DurationField(
+            hours,
+            { hours = it },
+            stringResource(R.string.hours_label),
+            ImeAction.Next,
+            isError = draft.hoursError,
+            modifier = Modifier.weight(1f),
+        )
+        DurationField(
+            minutes,
+            { minutes = it },
+            stringResource(R.string.minutes_label),
+            ImeAction.Done,
+            isError = draft.minutesError,
+            modifier = Modifier.weight(1f),
+        )
     }
     if (total == null) {
         Text(stringResource(R.string.duration_range), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
-    Button(onClick = { total?.let(onStart) }, enabled = total != null, modifier = Modifier.fillMaxWidth()) {
+    Button(
+        onClick = {
+            focus.clearFocus()
+            total?.let(onStart)
+        },
+        enabled = total != null,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Text(
             if (total == null) {
                 stringResource(R.string.start_timer_title)
@@ -212,12 +258,19 @@ private fun DurationEditor(initial: Int, running: Boolean, onStart: (Int) -> Uni
 }
 
 @Composable
-private fun DurationField(value: String, onValueChange: (String) -> Unit, label: String, imeAction: ImeAction, modifier: Modifier) =
-    OutlinedTextField(
-        value = value,
-        onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) onValueChange(it) },
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
-        modifier = modifier,
-    )
+private fun DurationField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    imeAction: ImeAction,
+    isError: Boolean,
+    modifier: Modifier,
+) = OutlinedTextField(
+    value = value,
+    onValueChange = onValueChange,
+    isError = isError,
+    label = { Text(label) },
+    singleLine = true,
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
+    modifier = modifier,
+)

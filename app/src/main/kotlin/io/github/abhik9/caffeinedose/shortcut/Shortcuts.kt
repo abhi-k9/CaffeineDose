@@ -24,8 +24,11 @@ import io.github.abhik9.caffeinedose.widget.AwakeWidget
  * [tapShortcut] does the rest.
  */
 interface ShortcutHost {
-    /** Shows [timer], or the idle state when `null`. */
-    fun render(timer: Timer?)
+    /**
+     * Gives an open Quick Settings panel immediate feedback. Widgets are already redrawn by
+     * [refreshShortcuts] on every successful change, and a declined tap leaves their state intact.
+     */
+    fun render(timer: Timer?) = Unit
 
     /** Starts an activity, throwing like `Context.startActivity()` when it can't. */
     fun launch(intent: Intent)
@@ -39,7 +42,8 @@ interface ShortcutHost {
  * way to its outcome.
  */
 fun Context.tapShortcut(host: ShortcutHost) {
-    when (val reaction = awakeTimer().tap().shortcutReaction()) {
+    val timer = awakeTimer()
+    when (val reaction = timer.tap().shortcutReaction()) {
         is ShortcutReaction.Show -> host.render(reaction.timer)
 
         is ShortcutReaction.Resolve -> {
@@ -53,7 +57,7 @@ fun Context.tapShortcut(host: ShortcutHost) {
 
         is ShortcutReaction.Explain -> {
             toast(reaction.limit.message)
-            host.render(awakeTimer().current())
+            host.render(timer.current())
         }
     }
 }

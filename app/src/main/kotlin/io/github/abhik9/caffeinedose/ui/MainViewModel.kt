@@ -26,6 +26,7 @@ import io.github.abhik9.caffeinedose.settings.UserSettings
 import io.github.abhik9.caffeinedose.system.message
 import io.github.abhik9.caffeinedose.system.reportBlocked
 import io.github.abhik9.caffeinedose.system.toast
+import io.github.abhik9.caffeinedose.widget.AwakeWidget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -164,6 +165,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
 
     override fun setCycleEnabled(enabled: Boolean) {
         settings.cycleEnabled = enabled
+        // The tap hint changes immediately for a timed widget, even though its deadline stays the same.
+        if (timer.current()?.untilUnplugged == false) AwakeWidget.updateAll(getApplication<Application>())
     }
 
     override fun setCycleSteps(steps: List<CycleStep>) {
