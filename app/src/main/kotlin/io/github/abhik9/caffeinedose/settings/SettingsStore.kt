@@ -78,7 +78,7 @@ class SettingsStore private constructor(
 
     /** Translate the stored preferences into core policy. Disabled options keep their saved values for the settings screen. */
     fun timerSettings(): TimerSettings = TimerSettings.ofMinutes(::minutes).copy(
-        battery = BatteryLimits(stopAtPercent = lowBatteryPercent.takeIf { lowBatteryStop }, stopOnBatterySaver = stopOnBatterySaver),
+        battery = BatteryLimits(stopAtPercent = if (lowBatteryStop) lowBatteryPercent else null, stopOnBatterySaver = stopOnBatterySaver),
         cycle = if (cycleEnabled) cycleSteps else emptyList(),
     )
 

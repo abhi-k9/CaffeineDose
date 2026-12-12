@@ -10,6 +10,7 @@
     <string name="widget_info_description">Keep the screen on for the default duration, or let it turn off again, with a tap.</string>
     <string name="widget_description_off">CaffeineDose: the screen turns off as usual. Tap to keep it on.</string>
     <string name="widget_description_on">CaffeineDose: the screen stays on until %1$s. Tap to let it turn off.</string>
+    <string name="widget_description_cycle">CaffeineDose: the screen stays on until %1$s. Tap for the next duration, or to stop after the last step.</string>
     <string name="widget_description_unplugged">CaffeineDose: the screen stays on until the charger is unplugged. Tap to let it turn off.</string>
 
     <!-- Notification -->
@@ -43,7 +44,7 @@
 
     <string name="section_durations">Durations</string>
     <string name="settings_initial">Default duration</string>
-    <string name="settings_initial_description">Used by the tile and the widget</string>
+    <string name="settings_initial_description">Used by the tile and widget when “Tap again for longer” is off</string>
     <string name="settings_increment">Extend by</string>
     <string name="settings_increment_description">The “+” button</string>
     <string name="settings_decrement">Reduce by</string>

@@ -8,7 +8,7 @@ import android.os.Build.VERSION_CODES.Q
 import android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import io.github.abhik9.caffeinedose.awakeTimer
+import io.github.abhik9.caffeinedose.awake.AwakeState
 import io.github.abhik9.caffeinedose.core.Timer
 import io.github.abhik9.caffeinedose.diagnostics.diagnostics
 import io.github.abhik9.caffeinedose.shortcut.ShortcutHost
@@ -23,7 +23,7 @@ class AwakeTileService :
     TileService(),
     ShortcutHost {
 
-    override fun onStartListening() = render(awakeTimer().current())
+    override fun onStartListening() = render(AwakeState.timer)
 
     override fun onClick() {
         diagnostics.record { "tile: click, locked=$isLocked" }

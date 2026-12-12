@@ -4,7 +4,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import io.github.abhik9.caffeinedose.core.Timer
 import io.github.abhik9.caffeinedose.diagnostics.diagnostics
 import io.github.abhik9.caffeinedose.shortcut.ShortcutHost
 import io.github.abhik9.caffeinedose.shortcut.tapShortcut
@@ -59,8 +58,6 @@ class WidgetToggleReceiver : BroadcastReceiver() {
 
     /** Home screen widgets are only shown on an unlocked device: there is nothing to wait for. */
     private class WidgetHost(private val context: Context) : ShortcutHost {
-        override fun render(timer: Timer?) = AwakeWidget.updateAll(context, timer)
-
         // Started from a broadcast receiver: there is no task to start it in.
         override fun launch(intent: Intent) = context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
