@@ -53,6 +53,7 @@ import io.github.abhik9.caffeinedose.core.ceilMinutes
 import io.github.abhik9.caffeinedose.core.formatCountdown
 import io.github.abhik9.caffeinedose.system.endTime
 import kotlinx.coroutines.delay
+import java.time.ZoneId
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -124,7 +125,8 @@ internal fun TimerCard(state: MainUiState, actions: MainActions, elapsedNow: () 
         val remainingDescription =
             stringResource(R.string.timer_remaining_description, formatMinutes(if (remaining.isPositive()) ceilMinutes(remaining) else 0))
         val context = LocalContext.current
-        val endsAt = remember(timer.endsAt) { context.endTime(timer) }
+        // Changing zones updates the local label even if the UTC end timestamp stays the same.
+        val endsAt = remember(timer.endsAt, ZoneId.systemDefault()) { context.endTime(timer) }
         val increment = state.settings.minutes(DurationSetting.INCREMENT)
         val decrement = state.settings.minutes(DurationSetting.DECREMENT)
 

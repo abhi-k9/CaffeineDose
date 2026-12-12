@@ -139,6 +139,27 @@ class AwakeTimerTest {
         }
 
         @Test
+        fun `a corrected wall clock updates the label without moving expiry`() {
+            val started = timer.start(20.minutes).started()
+            clock.advance(2.minutes)
+            clock.wall -= 3_600_000L
+            val corrected = started.withUpdatedWallTime(clock)
+            assertEquals(started.deadline, corrected.deadline)
+            assertEquals(clock.wall + 18.minutes.inWholeMilliseconds, corrected.endsAt)
+            assertEquals(18.minutes, corrected.remaining(clock))
+        }
+
+        @Test
+        fun `reduce is available only before its cutoff and only for timed sessions`() {
+            val started = timer.start(10.minutes).started()
+            val cutoff = started.deadline - settings.decrement.inWholeMilliseconds
+            assertEquals(cutoff, started.reduceUntil(cutoff - 1, settings.decrement))
+            assertNull(started.reduceUntil(cutoff, settings.decrement))
+            assertNull(started.reduceUntil(cutoff + 1, settings.decrement))
+            assertNull(started.copy(untilUnplugged = true).reduceUntil(clock.elapsed, settings.decrement))
+        }
+
+        @Test
         fun `extend adds the increment to the remaining time`() {
             timer.start(20.minutes)
             clock.advance(5.minutes)

@@ -20,7 +20,6 @@ import io.github.abhik9.caffeinedose.core.Timer
 import io.github.abhik9.caffeinedose.settings.SettingsStore
 import io.github.abhik9.caffeinedose.system.untilText
 import io.github.abhik9.caffeinedose.ui.MainActivity
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -46,14 +45,17 @@ internal object DoseNotification {
         return manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL_ID)?.importance != IMPORTANCE_NONE
     }
 
-    fun build(context: Context, timer: Timer): Notification {
+    /** The action list and its next change share one snapshot of the configured decrement and the clock. */
+    data class Content(val notification: Notification, val nextCheckAt: Long)
+
+    fun build(context: Context, timer: Timer): Content {
         val settings = SettingsStore.from(context)
         val increment = settings.minutes(DurationSetting.INCREMENT)
         val decrement = settings.minutes(DurationSetting.DECREMENT)
         // Until unplugged, there is no time to count down, extend or reduce.
         val timed = !timer.untilUnplugged
-        val canReduce = timed && (timer.deadline - SystemClock.elapsedRealtime()).milliseconds > decrement.minutes
-        return Notification.Builder(context, CHANNEL_ID)
+        val reduceUntil = timer.reduceUntil(SystemClock.elapsedRealtime(), decrement.minutes)
+        val notification = Notification.Builder(context, CHANNEL_ID)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setSmallIcon(R.drawable.ic_tile)
@@ -72,8 +74,7 @@ internal object DoseNotification {
             .setDeleteIntent(DoseActionReceiver.dismissIntent(context, timer.deadline))
             .apply {
                 if (timed) addAction(action(context, DoseActionReceiver.ACTION_EXTEND, R.string.action_extend, increment))
-                // Hidden rather than ending the timer; it can become stale as time goes by, which AwakeTimer.reduce() handles.
-                if (canReduce) addAction(action(context, DoseActionReceiver.ACTION_REDUCE, R.string.action_reduce, decrement))
+                if (reduceUntil != null) addAction(action(context, DoseActionReceiver.ACTION_REDUCE, R.string.action_reduce, decrement))
             }
             .addAction(action(context, DoseActionReceiver.ACTION_STOP, R.string.action_stop))
             .apply {
@@ -83,6 +84,7 @@ internal object DoseNotification {
                 if (SDK_INT >= BAKLAVA && SDK_INT_FULL >= VERSION_CODES_FULL.BAKLAVA_1) setRequestPromotedOngoing(true)
             }
             .build()
+        return Content(notification, nextCheckAt = reduceUntil ?: timer.deadline)
     }
 
     private fun action(context: Context, action: String, @StringRes title: Int, vararg formatArgs: Any) = Notification.Action.Builder(
