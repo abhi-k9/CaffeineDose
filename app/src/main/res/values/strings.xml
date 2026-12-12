@@ -20,6 +20,8 @@
     <!-- Timer actions -->
     <string name="action_extend">+%1$d min</string>
     <string name="action_reduce">−%1$d min</string>
+    <string name="extend_description">Extend by %1$s</string>
+    <string name="reduce_description">Reduce by %1$s</string>
     <string name="action_stop">Stop</string>
     <string name="action_start">Keep awake for %1$s</string>
     <string name="action_set">Set to %1$s</string>
@@ -36,7 +38,7 @@
     <string name="start_timer_title_running">Change the duration</string>
     <string name="hours_label">Hours</string>
     <string name="minutes_label">Minutes</string>
-    <string name="duration_range">Enter 1 minute to 24 hours. Use 0–59 in the minutes field.</string>
+    <string name="duration_range">Use whole numbers from 1 minute to 24 hours. Enter 0–59 for minutes.</string>
     <string name="unit_minutes">min</string>
 
     <string name="section_durations">Durations</string>

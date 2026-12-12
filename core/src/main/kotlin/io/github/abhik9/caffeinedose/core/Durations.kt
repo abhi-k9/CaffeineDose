@@ -8,9 +8,31 @@ import kotlin.time.Duration.Companion.seconds
 /** Upper bound of any timer, which also guards against overflows from externally provided durations. */
 val MAX_TIMER_DURATION: Duration = 24.hours
 
+private val hoursRange = 0..MAX_TIMER_DURATION.inWholeHours.toInt()
+private val minutesRange = 0..59
+
+/**
+ * Validate the full editor draft, including pastes. An empty component means zero. A malformed component
+ * needs correcting, while 00:00 and 24:01 are invalid combinations of individually valid numbers.
+ */
+class DurationDraft(hours: String, minutes: String) {
+    private val hour = hours.partIn(hoursRange)
+    private val minute = minutes.partIn(minutesRange)
+    val totalMinutes = if (hour != null && minute != null) durationMinutes(hour, minute) else null
+    private val invalidPair = totalMinutes == null && hour != null && minute != null
+    val hoursError = hour == null || invalidPair
+    val minutesError = minute == null || invalidPair
+
+    private fun String.partIn(range: IntRange): Int? = when {
+        isEmpty() -> 0
+        all(Char::isDigit) -> toIntOrNull()?.takeIf { it in range }
+        else -> null
+    }
+}
+
 /** A duration entered as hours and minutes. 24:00 is valid and 24:01 exceeds the timer limit. */
 fun durationMinutes(hours: Int, minutes: Int): Int? {
-    if (hours !in 0..MAX_TIMER_DURATION.inWholeHours || minutes !in 0..59) return null
+    if (hours !in hoursRange || minutes !in minutesRange) return null
     return (hours * 60 + minutes).takeIf { it in 1..MAX_TIMER_DURATION.inWholeMinutes }
 }
 

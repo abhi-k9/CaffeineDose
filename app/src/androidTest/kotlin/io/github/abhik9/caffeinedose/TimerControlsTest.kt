@@ -2,6 +2,8 @@ package io.github.abhik9.caffeinedose
 
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -41,6 +43,31 @@ class TimerControlsTest {
         screen.onNodeWithText(minuteLabel).performTextReplacement("1")
         screen.onNodeWithText(activity.getString(R.string.duration_range)).assertExists()
         screen.onNode(hasClickAction() and hasText(activity.getString(R.string.start_timer_title))).assertIsNotEnabled()
+    }
+
+    @Test
+    fun malformedTimerDraftCannotStartThePreviousDurationAndAPresetRecovers() {
+        val activity = screen.activity
+        val minutes = screen.onNodeWithText(activity.getString(R.string.minutes_label))
+        val hours = screen.onNodeWithText(activity.getString(R.string.hours_label))
+        val start = hasClickAction() and hasText(activity.getString(R.string.start_timer_title))
+        val preset = durationText(activity.resources.configuration.locales[0], 15)
+
+        hours.performTextReplacement("1")
+        for (invalid in listOf("120", "1.5", "-1", "9999999999999")) {
+            minutes.performTextReplacement(invalid)
+            minutes.assertTextContains(invalid)
+            screen.onNode(start).assertIsNotEnabled()
+        }
+        minutes.performTextReplacement("")
+        screen.onNodeWithText(activity.getString(R.string.action_start, durationText(activity.resources.configuration.locales[0], 60)))
+            .assertIsEnabled()
+        hours.performTextReplacement("1.5")
+        screen.onNode(start).assertIsNotEnabled()
+        screen.onNodeWithText(preset).performScrollTo().performClick()
+        hours.assertTextContains("0").assertIsNotFocused()
+        minutes.assertTextContains("15")
+        screen.onNodeWithText(activity.getString(R.string.action_start, preset)).assertIsEnabled()
     }
 
     @Test
