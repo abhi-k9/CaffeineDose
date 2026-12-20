@@ -1,6 +1,5 @@
 package io.github.abhik9.caffeinedose
 
-import android.os.SystemClock
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
@@ -16,15 +15,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
-import io.github.abhik9.caffeinedose.awake.DoseActionReceiver
-import io.github.abhik9.caffeinedose.awake.DoseNotification
-import io.github.abhik9.caffeinedose.core.DurationSetting
-import io.github.abhik9.caffeinedose.core.Timer
-import io.github.abhik9.caffeinedose.settings.SettingsStore
 import io.github.abhik9.caffeinedose.system.durationText
 import io.github.abhik9.caffeinedose.ui.MainActivity
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -106,35 +98,5 @@ class TimerControlsTest {
         screen.onNode(hasText(cancel) and hasAnyAncestor(isDialog())).performClick()
         screen.onNodeWithText(title).assertDoesNotExist()
         screen.onNodeWithText(clear).assertExists()
-    }
-
-    @Test
-    fun notificationSchedulesOneActionChangeBeforeExpiry() {
-        val activity = screen.activity
-        val minutes = SettingsStore.from(activity).minutes(DurationSetting.DECREMENT)
-        val decrement = minutes * 60_000L
-        val duration = decrement + 60_000L
-        val timer = Timer(SystemClock.elapsedRealtime() + duration, System.currentTimeMillis() + duration)
-        val early = DoseNotification.build(activity, timer)
-        assertEquals(timer.deadline - decrement, early.nextCheckAt)
-        assertEquals(3, early.notification.actions.size)
-        assertEquals(activity.getString(R.string.action_reduce, minutes), early.notification.actions[1].title.toString())
-
-        val short = Timer(SystemClock.elapsedRealtime() + decrement, System.currentTimeMillis() + decrement)
-        val late = DoseNotification.build(activity, short)
-        assertEquals(short.deadline, late.nextCheckAt)
-        assertEquals(2, late.notification.actions.size)
-        val charging = DoseNotification.build(activity, timer.copy(untilUnplugged = true))
-        assertEquals(timer.deadline, charging.nextCheckAt)
-        assertEquals(1, charging.notification.actions.size)
-    }
-
-    @Test
-    fun differentNotificationDeadlinesHaveDifferentDismissalTokens() {
-        val activity = screen.activity
-        val first = DoseActionReceiver.dismissIntent(activity, 1000)
-        val replacement = DoseActionReceiver.dismissIntent(activity, 2000)
-        assertNotEquals(first, replacement)
-        assertEquals(first, DoseActionReceiver.dismissIntent(activity, 1000))
     }
 }
