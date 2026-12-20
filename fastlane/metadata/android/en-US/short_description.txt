@@ -1,1 +1,1 @@
-Keep the screen on for a set time, from a Quick Settings tile.
+Keep your screen awake with a timer, Quick Settings tile or widget.

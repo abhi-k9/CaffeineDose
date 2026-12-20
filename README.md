@@ -2,48 +2,39 @@
 
 [![CI](https://github.com/abhi-k9/CaffeineDose/actions/workflows/ci.yml/badge.svg)](https://github.com/abhi-k9/CaffeineDose/actions/workflows/ci.yml)
 
-CaffeineDose keeps your screen on for a set amount of time, then lets it turn off normally again, without changing your
-screen timeout setting.
+Keep the screen on for up to 24 hours without changing Android’s screen timeout. Requires Android 8.0 or later.
 
-Download it from the [latest release](https://github.com/abhi-k9/CaffeineDose/releases/latest) (see
-[verifying a download](#verifying-a-download)). It is a sibling of [ZzzTimer](https://github.com/abhi-k9/ZzzTimer): where
-ZzzTimer acts when the timer *ends*, CaffeineDose holds the screen *while* it runs (see [NOTICE](NOTICE)).
+[Download the latest release](https://github.com/abhi-k9/CaffeineDose/releases/latest) ·
+[Verify the APK](#verifying-a-download) · [Build from source](#building) · [Privacy](PRIVACY.md)
 
-For a first development build, start with [Building](#building).
+## Using the timer
 
-## Usage
+Open CaffeineDose and allow notifications so you can see and stop the timer. Pick a preset or enter hours and
+minutes. For 90 minutes, enter 1 hour and 30 minutes. A blank field counts as zero. Correct any highlighted
+values or choose a preset to replace them.
 
-- **Quick Settings tile**: tap to keep the screen on for the default duration, tap again to stop.
-- **Home screen widget**: the same as the tile, from the home screen. 1×1 by default, it shows more once resized.
-- **Tap again for longer** (optional): each tap on the tile or the widget starts the next, longer step of your choice
-  (15 min → 1 h → 4 h by default, possibly "while charging"), and a tap after the last one stops.
-- **Launcher shortcuts** (long press on the app icon, once the app has been opened): keep awake for 15 min, 1 h, while
-  charging, or stop.
-- **Notification** lets you extend, reduce or stop a timer. The reduce action disappears when the remaining time
-  reaches your chosen step. Dismissing the notification (available since Android 14) stops the timer. Turning the
-  screen off also stops it unless you disable that setting.
-- **App** opens from the launcher, a notification tap or a long press on the tile. Choose a preset or enter hours and
-  minutes. For 90 minutes, enter 1 hour and 30 minutes. A blank field counts as zero. The maximum is 24 hours.
-  Correct any highlighted values or choose a preset to replace them. The cards below the timer control durations,
-  shortcuts, battery limits, appearance, automation and diagnostics.
+- **Quick Settings and widgets** start the default timer (30 minutes initially). Tap again to stop. Long-press
+  the tile to open the app. Resize a widget to show more detail.
+- **Tap again for longer** changes what a tile or widget tap does. Each tap selects the shortest configured step
+  longer than the remaining time rounded up to the next minute. The initial steps are 15 minutes, 1 hour and
+  4 hours. Tap after the last step to stop.
+- **Launcher shortcuts** appear after you open the app. Long-press its icon for 15 minutes, 1 hour, while charging or stop.
+- **While charging** ends when you unplug the charger or after 24 hours. You can add this as the last shortcut step.
+  Optional low-battery and Battery Saver limits apply only while unplugged.
+- **Notifications** let you stop the timer, extend a timed session or reduce it while more than one reduction step
+  remains. On Android 14 and later, dismissing the notification also stops the timer. Android 16 QPR2 and later
+  may show it as a Live Update.
 
-**While charging**: keep the screen on until the charger is unplugged (for at most 24 hours), from the app, with
-automation, or as a step of the tile and widget.
-
-**Battery** (optional, in the app settings): let the screen turn off once the battery drops to a level of your choice
-(15% by default), or when Battery Saver turns on. Neither applies while the phone is charging.
-
-While the screen is kept on, the device doesn't lock automatically either: stop the timer, or turn the screen off,
-before leaving it unattended.
-
-On some phones, e.g. Samsung, the screen turns off anyway unless *Keep the screen on over other apps* is allowed in the
-app (see [how it works](#how-it-works)).
+Turning the screen off stops the timer by default. An awake screen can delay automatic locking, so lock the
+device before leaving it unattended. If the screen still times out during a session, try the optional
+**Keep the screen on over other apps** setting. See [how it works](#how-it-works).
 
 ## Automation
 
 Tools like [Tasker](https://tasker.joaoapps.com/) or `adb` can control the timer with explicit broadcasts to
 `io.github.abhik9.caffeinedose/.automation.AutomationReceiver` for release builds. For a debug build, use
-`io.github.abhik9.caffeinedose.debug/io.github.abhik9.caffeinedose.automation.AutomationReceiver`. This can be turned off in the app settings.
+`io.github.abhik9.caffeinedose.debug/io.github.abhik9.caffeinedose.automation.AutomationReceiver`. Any installed app
+can send these commands by default. Disable **Allow other apps to control the timer** to ignore broadcasts.
 
 | Action (`io.github.abhik9.caffeinedose.action.…`) | Effect                                                         |
 |---------------------------------------------------|----------------------------------------------------------------|
@@ -54,64 +45,47 @@ Tools like [Tasker](https://tasker.joaoapps.com/) or `adb` can control the timer
 | `TOGGLE`                                          | Starts the default timer, or stops the running one             |
 | `STOP`                                            | Stops the running timer                                        |
 
-`duration` is a `long` or `int` extra, capped to 24 hours:
+`START` and `UPDATE` accept a signed `long` (`--el`) or `int` (`--ei`) in seconds, clamped to ±24 hours.
+A missing or zero `duration` selects the default for `START` and adds zero for `UPDATE`. A negative `START` or
+an UPDATE that uses up the remaining time stops the timer. Other value types are ignored along
+with the command. For example, the following starts a ten-minute timer on the release build.
 
 ```bash
 adb shell am broadcast -n io.github.abhik9.caffeinedose/.automation.AutomationReceiver \
   -a io.github.abhik9.caffeinedose.action.START --el duration 600
 ```
 
-Since Android 12, starting a timer while the app is in the background may be refused (a toast says so): turning off
-battery optimization for CaffeineDose lifts this restriction. Changing or stopping a running timer always works.
+Android 12 and later can refuse background starts. If that happens, open the app and retry. To adjust
+a charging session, stop it or replace it with a timed session.
 
 ## Diagnostics
 
-To investigate an issue, turn on **Record diagnostics** in the app settings, reproduce it, then **Export log** to a
-file. The log records what the app does and why (timer operations and where they come from, the service, wake lock and
-overlay, the screen turning on and off, the power supply, a heartbeat while a timer runs, permissions, crashes), and the
-export starts with a snapshot of the app and device state. It is off by default (on in debug builds), capped at about
-512 KB, and never leaves the device unless exported (see the [privacy policy](PRIVACY.md)).
-
-**Export log** shows the recorded size as entries arrive. **Clear log** asks for confirmation and deletes both local
-log files. If recording is still on, the next event starts a fresh log.
+Enable **Record diagnostics**, reproduce the problem and choose **Export log**. Review the report before
+sharing it. **Clear log** removes both local files after confirmation. Recording continues until you switch
+it off. See [Privacy](PRIVACY.md) for the contents, storage limits and debug defaults.
 
 ## How it works
 
-- `FLAG_KEEP_SCREEN_ON` only works while one of the app's windows is visible. To keep the screen on over other apps, a
-  foreground service ([`specialUse`](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use)
-  type, without time limit) holds a deprecated but still supported
-  [`SCREEN_BRIGHT_WAKE_LOCK`](https://developer.android.com/reference/android/os/PowerManager#SCREEN_BRIGHT_WAKE_LOCK).
-- Some devices ignore that wake lock while the app isn't visible (seen on a Samsung Galaxy S24 Ultra with Android 16).
-  With the optional *Display over other apps* permission, the service also shows an invisible, untouchable 1×1 window
-  with [`FLAG_KEEP_SCREEN_ON`](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#FLAG_KEEP_SCREEN_ON),
-  which the window manager always honors.
-- The app keeps the requested timer in process memory. The service owns the wake lock and overlay. Android releases
-  both when the process dies, and the next process starts with an idle timer.
-- The deadline is tracked on the monotonic `elapsedRealtime` clock: changing the time or time zone doesn't affect it.
-  The wake lock times out at the deadline as a safety net, and is released with
-  [`ON_AFTER_RELEASE`](https://developer.android.com/reference/android/os/PowerManager#ON_AFTER_RELEASE): the screen then
-  turns off after the usual timeout, instead of right away.
-- Where the tile or the widget isn't allowed to start a foreground service, it starts it from an invisible activity
-  instead. The launcher shortcuts always go through that activity.
-- The battery limits and "while charging" follow the system's battery broadcasts, received by the service while a timer
-  runs: no extra permission, and nothing runs in between.
-- The widgets are updated after every timer change. Should the system end the app while a timer runs, an inexact alarm
-  at its deadline still brings them back to the idle state.
+Android’s `FLAG_KEEP_SCREEN_ON` requires a visible window. A [special-use foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use)
+holds a [screen wake lock](https://developer.android.com/reference/android/os/PowerManager#SCREEN_BRIGHT_WAKE_LOCK)
+so the timer can work while another app is visible. Some devices ignore this deprecated lock. With optional
+overlay permission the service also attaches a transparent, non-interactive 1×1 window that requests
+`FLAG_KEEP_SCREEN_ON`. Android releases both when the process dies. A fresh process starts idle.
 
 ### Following a timer through the code
 
-1. A tap in the app reaches `MainViewModel`. The tile and widget share `tapShortcut`, and the automation receiver uses
-   `Automation.parse`. Each entry point calls `Context.awakeTimer()` in `CaffeineDose.kt` to connect the same Kotlin
-   timer logic to Android.
-2. `AwakeTimer` in `:core` reads the current settings, checks notification and power requirements, and computes a
-   monotonic deadline. Each adjustment samples elapsed time once. Extending a live timer adds to its deadline, and
-   refreshing the notification keeps that deadline. Extending an overdue timed session starts counting from the tap.
-   It returns a `StartResult` so the caller can show the timer, request permission or explain a refusal.
-3. `ServiceScreenKeeper` publishes the requested timer to the process-wide `AwakeState.timers` flow. On a new start it
-   requests a foreground service. If Android refuses the request, the keeper restores the previous timer. A stop clears the
-   requested timer immediately. If a foreground start is pending, the service posts its notification before stopping.
+1. The app calls `MainViewModel`. The tile and widget share `tapShortcut`. Launcher shortcuts and the automation
+   receiver share `Intent.timerCommand` and `Automation.parse`. Only the public receiver checks the automation
+   preference. The private `StartActivity` can retry a restricted shortcut from the foreground.
+2. `Context.awakeTimer()` connects these entry points to `:core`. `AwakeTimer` checks notification access,
+   evaluates the configured battery limits and returns a `StartResult`. It uses elapsed time for deadlines.
+   An adjustment samples that clock once so time spent checking permissions cannot extend the timer.
+3. `ServiceScreenKeeper` publishes to `AwakeState.timers` only after Android accepts the service request.
+   All commands and service callbacks run on the main thread. A queued start carries only its foreground
+   requirement. If a stop arrives first, Android still requires a brief foreground notification.
 4. `AwakeService.update` applies the latest state to the wake lock, overlay and notification on the main thread.
-   The lock timeout spans the remaining duration. For a 30-minute timer with a 10-minute reduction step,
+   The lock times out at the deadline. On release, Android resumes its normal screen timeout. For a 30-minute
+   timer with a 10-minute reduction step,
    `DoseNotification` requests a check after 20 minutes to remove the reduce action. The next check ends the timer.
    A delayed dismissal carries its original deadline so `AwakeTimer.end` can ignore it after an extension.
 5. The activity counts down to `Timer.deadline`. When Android reports a clock or time zone change, the service
@@ -122,21 +96,12 @@ log files. If recording is still on, the next event starts a fresh log.
    they can outlive the app process. `AwakeWidget` schedules one non-waking, inexact refresh at the deadline,
    including the safety deadline of a charging session.
 
-The core tests use a fake clock, screen keeper and power source. Use them when changing timer policy or duration
-boundaries. Use an Android test for behavior that depends on framework identity, activity recreation or system services.
-
 ### Following a diagnostics event
 
-`DiagnosticsLog.record` captures the timestamp and message on the calling thread while the event state is available.
-One background writer orders appends, exports and clears. A crash handler writes synchronously under the same file
-lock because the process may exit before queued work runs. Export copies the two local files oldest first, releases
-the lock, then writes to the document provider. The writer publishes the combined file size to `MainViewModel`.
-Permission checks run independently when the activity resumes or a timer action reports a missing permission.
-
-To change recording or rotation, start with [DiagnosticsLog.kt](app/src/main/kotlin/io/github/abhik9/caffeinedose/diagnostics/DiagnosticsLog.kt).
-[DiagnosticsLogTest.kt](app/src/androidTest/kotlin/io/github/abhik9/caffeinedose/DiagnosticsLogTest.kt) exercises the
-real file queue in a temporary directory. [TimerControlsTest.kt](app/src/androidTest/kotlin/io/github/abhik9/caffeinedose/TimerControlsTest.kt)
-covers the settings dialogs and activity recreation.
+`DiagnosticsLog.record` captures the message and timestamp on the calling thread. One background writer orders
+appends, exports and clears. A crash handler writes under the same file lock before handing control to Android.
+Export snapshots the files oldest first and releases the lock before writing to the document provider.
+The diagnostics card reads the size independently so each write does not rebuild the main screen state.
 
 ## Building
 
@@ -150,7 +115,7 @@ covers the settings dialogs and activity recreation.
    ```
 
 2. Use JDK 25 to match CI. In Android Studio, open this directory, select the Gradle JDK, and install Android SDK
-   Platform 37.0 and Platform-Tools through SDK Manager. For a terminal build, set `JAVA_HOME` to the JDK and
+   Platform 37.2, Build-Tools 37.0.0 and Platform-Tools through SDK Manager. For a terminal build, set `JAVA_HOME` to the JDK and
    `ANDROID_HOME` to the SDK directory. On Windows, use `gradlew.bat` for the wrapper commands below.
 3. Run the JVM tests and build the debug APK. This step works without a connected device.
 
@@ -181,23 +146,34 @@ covers the settings dialogs and activity recreation.
 | Command | What it checks |
 | --- | --- |
 | `./gradlew :core:test` | Timer rules and duration calculations on the JVM |
-| `./gradlew assembleDebug test lint` | Debug APK, unit tests and Android lint. Kotlin and lint warnings fail the build. |
-| `./gradlew connectedDebugAndroidTest` | Duration input, dialog recreation, notification actions and dismissal tokens, and diagnostics file ordering on an emulator |
+| `./gradlew assembleDebug assembleDebugAndroidTest test lint` | Debug and test APKs, JVM tests and Android lint. Kotlin and lint warnings fail the build. |
+| `./gradlew connectedDebugAndroidTest` | Compose controls, activity recreation, notification actions, automation extras, service refusal and log handling on Android |
 
-CI also runs ktlint on source changes and zizmor on workflow changes. The **Device test** workflow runs the Android
-tests and then samples screen state, wake locks and the foreground service through start, stop and expiry. To repeat
-the screen-state scenarios locally, use a disposable emulator. The script changes its lock and screen timeout
-settings. [Device workflow](.github/workflows/device-test.yml) · [Scenario script](.github/scripts/device-test.sh)
+Use the fake clock, keeper and power source in `:core` for policy changes. Use [Android tests](app/src/androidTest/kotlin/io/github/abhik9/caffeinedose)
+for framework behavior. CI runs ktlint and builds the Android tests. The manual [Device test workflow](.github/workflows/device-test.yml)
+runs them and checks screen timeout, wake lock, service, notification and overlay behavior. To repeat the
+[scenarios](.github/scripts/device-test.sh) locally, use a disposable emulator with `adb` on your path.
+The script changes lock settings, permissions and the screen timeout.
 
-Signing release builds and publishing releases are described in [RELEASING.md](RELEASING.md).
+```sh
+.github/scripts/device-test.sh app/build/outputs/apk/debug/app-debug.apk
+```
+
+See [Releasing](RELEASING.md) for signing and publishing.
 
 ## Verifying a download
 
-- Signing certificate (SHA-256), checked by `apksigner verify --print-certs`, AppVerifier or Obtainium:
-  `60:C2:8A:EE:88:92:3D:9C:68:96:E0:DE:BE:AE:30:AF:00:F2:9E:FA:94:90:E9:18:1E:2F:82:11:A1:84:8F:34`
-- Build provenance: `gh attestation verify CaffeineDose-vX.Y.Z.apk --repo abhi-k9/CaffeineDose`
-- Checksum: `sha256sum --check CaffeineDose-vX.Y.Z.apk.sha256`
+Replace `vX.Y.Z` with the release tag. In the directory containing the APK and checksum file, run
+
+```sh
+sha256sum --check CaffeineDose-vX.Y.Z.apk.sha256
+gh attestation verify CaffeineDose-vX.Y.Z.apk --repo abhi-k9/CaffeineDose
+apksigner verify --print-certs CaffeineDose-vX.Y.Z.apk
+```
+
+The signing certificate SHA-256 digest should match
+`60c28aee88923d9c6896e0debeae30af00f29efa9490e9181e2f8211a1848f34`.
 
 ## License
 
-[Apache License 2.0](LICENSE). No Internet permission, no data collected: see the [privacy policy](PRIVACY.md).
+[Apache License 2.0](LICENSE) · [Attribution and project origins](NOTICE)

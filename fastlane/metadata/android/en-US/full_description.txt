@@ -1,11 +1,12 @@
-CaffeineDose keeps your screen on for as long as you choose, then lets it turn off normally again. Handy for reading a recipe, following a map or a tutorial, or giving a presentation, without changing your screen timeout.
+Keep the screen on while reading a recipe, following a tutorial or giving a presentation. When your timer ends, Android uses your usual screen timeout.
 
 <ul>
-<li>Keep the screen on for the default duration from a Quick Settings tile, or for any duration from the app.</li>
-<li>Extend, reduce or stop it from its notification, shown as a Live Update on Android 16 and later.</li>
-<li>Turning the screen off with the power button, or dismissing the notification, stops it.</li>
-<li>Configurable default duration and steps, light and dark themes, Material You colors.</li>
-<li>Automation with Tasker or adb, which can be turned off.</li>
+<li>Pick a preset, enter up to 24 hours or stay awake until you unplug the charger.</li>
+<li>Start and stop from a Quick Settings tile, widget or launcher shortcut. Choose longer steps for repeated taps.</li>
+<li>Extend, reduce or stop a timed session from its notification. Android 16 QPR2 and later may also show a Live Update.</li>
+<li>Turning the screen off stops the timer by default. On Android 14 and later, dismissing the notification also stops it.</li>
+<li>Choose optional low-battery and Battery Saver limits, light or dark mode and Material You colors.</li>
+<li>Control the timer with tools such as Tasker. You can disable external commands in the app.</li>
 </ul>
 
-No Internet permission, no ads, no tracking: nothing ever leaves your device.
+No ads, tracking or Internet permission. Optional diagnostics stay on the device until you export them.
