@@ -17,7 +17,6 @@ import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
-import io.github.abhik9.caffeinedose.EXTRA_DEADLINE
 import io.github.abhik9.caffeinedose.SystemDeviceClock
 import io.github.abhik9.caffeinedose.awakeTimer
 import io.github.abhik9.caffeinedose.core.AwakeTimer
@@ -58,27 +57,13 @@ class AwakeService : Service() {
         /** Whether the intent has been sent with `startForegroundService()`, which requires calling `startForeground()`. */
         private const val EXTRA_FOREGROUND = "io.github.abhik9.caffeinedose.extra.FOREGROUND"
 
-        /** Extra holding the [Timer.endsAt] of the requested timer, next to its [EXTRA_DEADLINE]. */
-        private const val EXTRA_ENDS_AT = "io.github.abhik9.caffeinedose.extra.ENDS_AT"
-
-        /** Extra holding the [Timer.untilUnplugged] of the requested timer. */
-        private const val EXTRA_UNTIL_UNPLUGGED = "io.github.abhik9.caffeinedose.extra.UNTIL_UNPLUGGED"
-
-        fun intent(context: Context) = Intent(context, AwakeService::class.java)
-
-        fun intent(context: Context, timer: Timer, foreground: Boolean): Intent = intent(context)
-            .putExtra(EXTRA_DEADLINE, timer.deadline)
-            .putExtra(EXTRA_ENDS_AT, timer.endsAt)
-            .putExtra(EXTRA_UNTIL_UNPLUGGED, timer.untilUnplugged)
+        // The service and callers share a process. Queue the foreground obligation only. A copied timer
+        // could already be stale by the time Android delivers the intent.
+        fun intent(context: Context, foreground: Boolean = false) = Intent(context, AwakeService::class.java)
             .putExtra(EXTRA_FOREGROUND, foreground)
-
-        private fun Intent.timer(): Timer? {
-            val deadline = getLongExtra(EXTRA_DEADLINE, 0L)
-            if (deadline <= 0L) return null
-            return Timer(deadline, endsAt = getLongExtra(EXTRA_ENDS_AT, 0L), untilUnplugged = getBooleanExtra(EXTRA_UNTIL_UNPLUGGED, false))
-        }
     }
 
+    private val controller by lazy(LazyThreadSafetyMode.NONE) { awakeTimer() }
     private val handler = Handler(Looper.getMainLooper())
     private val check = Runnable { update() }
     private val heartbeat: Runnable = object : Runnable {
@@ -114,7 +99,7 @@ class AwakeService : Service() {
                 Intent.ACTION_SCREEN_OFF -> {
                     val stop = AwakeState.timer != null && SettingsStore.from(context).stopOnScreenOff
                     record { "screen off, stopping=$stop" }
-                    if (stop) awakeTimer().stop()
+                    if (stop) controller.stop()
                 }
 
                 // The handler may have been delayed by deep sleep while the screen was off: catch up.
@@ -163,12 +148,16 @@ class AwakeService : Service() {
         val foregroundRequired = intent?.getBooleanExtra(EXTRA_FOREGROUND, false) == true
         record { "start #$startId, foreground required=$foregroundRequired, in foreground=$inForeground" }
         if (foregroundRequired) AwakeState.pendingForegroundStarts = (AwakeState.pendingForegroundStarts - 1).coerceAtLeast(0)
-        // Required right away after `startForegroundService()`, even if the timer has been released since: stopping
-        // before would crash the app. The notification shows the requested timer until update() applies the current one.
+        // Even a stop that raced this start must briefly satisfy Android's foreground requirement.
+        // Use an expired notification in that case. update() will stop the service without taking a lock.
         val entersForeground = foregroundRequired || !inForeground
         if (entersForeground) {
-            val requested = intent?.timer() ?: AwakeState.timer
-            enterForeground(requested ?: Timer(deadline = SystemClock.elapsedRealtime(), endsAt = System.currentTimeMillis()))
+            val current = AwakeState.timer ?: Timer(deadline = SystemClock.elapsedRealtime(), endsAt = System.currentTimeMillis())
+            if (!enterForeground(current)) {
+                controller.stop()
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
         }
         // Every start displays the timer, even an unchanged one: e.g. to refresh the "+" and "−" actions after their
         // steps changed, or once "−" no longer applies. startForeground() has just done it.
@@ -192,7 +181,7 @@ class AwakeService : Service() {
             return
         }
         // Stops this service through the keeper.
-        if (awakeTimer().expireIfDue()) {
+        if (controller.expireIfDue()) {
             record { "expired" }
             return
         }
@@ -203,7 +192,7 @@ class AwakeService : Service() {
         val remaining = timer.deadline - now
         // Posting can outlast a very short timer. Never request a wake lock with an expired timeout.
         if (remaining <= 0) {
-            awakeTimer().end(timer.deadline)
+            controller.end(timer.deadline)
             return
         }
         // The lock has its own timeout in case the service misses a callback. Handler delays use uptime, which
@@ -219,7 +208,7 @@ class AwakeService : Service() {
 
     /** Ends the timer when the power supply no longer lets the screen be kept on, see [AwakeTimer.checkPower]. */
     private fun checkPower() {
-        val limit = awakeTimer().checkPower() ?: return
+        val limit = controller.checkPower() ?: return
         record { "stopped by the power supply: $limit" }
         toast(limit.message)
     }
@@ -245,9 +234,9 @@ class AwakeService : Service() {
         return content.notification
     }
 
-    private fun enterForeground(timer: Timer) {
+    private fun enterForeground(timer: Timer): Boolean {
         val notification = notification(timer)
-        try {
+        return tryServiceStart {
             if (SDK_INT >= UPSIDE_DOWN_CAKE) {
                 startForeground(DoseNotification.ID, notification, FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             } else {
@@ -255,11 +244,7 @@ class AwakeService : Service() {
             }
             inForeground = true
             record { "in the foreground" }
-        } catch (e: IllegalStateException) {
-            // ForegroundServiceStartNotAllowedException: the keeper normally reports it when starting the service. Nothing
-            // can hold the screen reliably without a foreground service.
-            diagnostics.warn("service: foreground not allowed", e)
-            awakeTimer().stop()
+            true
         }
     }
 

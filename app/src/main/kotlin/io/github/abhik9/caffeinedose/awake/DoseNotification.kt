@@ -42,7 +42,9 @@ internal object DoseNotification {
     /** Whether the notification can be shown: a timer never runs unnoticed. */
     fun isAvailable(context: Context): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java)
-        return manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL_ID)?.importance != IMPORTANCE_NONE
+        if (!manager.areNotificationsEnabled()) return false
+        val channel = manager.getNotificationChannel(CHANNEL_ID) ?: return false
+        return channel.importance != IMPORTANCE_NONE
     }
 
     /** The action list and its next change share one snapshot of the configured decrement and the clock. */

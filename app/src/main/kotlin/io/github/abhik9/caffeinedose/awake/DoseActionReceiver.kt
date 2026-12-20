@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import io.github.abhik9.caffeinedose.EXTRA_DEADLINE
 import io.github.abhik9.caffeinedose.awakeTimer
 import io.github.abhik9.caffeinedose.diagnostics.diagnostics
 import io.github.abhik9.caffeinedose.system.reportBlocked
@@ -16,6 +15,7 @@ import io.github.abhik9.caffeinedose.system.reportBlocked
 class DoseActionReceiver : BroadcastReceiver() {
 
     companion object {
+        private const val EXTRA_DEADLINE = "io.github.abhik9.caffeinedose.extra.DEADLINE"
         const val ACTION_EXTEND = "io.github.abhik9.caffeinedose.dose.EXTEND"
         const val ACTION_REDUCE = "io.github.abhik9.caffeinedose.dose.REDUCE"
         const val ACTION_STOP = "io.github.abhik9.caffeinedose.dose.STOP"

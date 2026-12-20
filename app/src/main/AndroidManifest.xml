@@ -38,7 +38,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Invisible: starts the default timer from the foreground when a shortcut (tile, widget) is not allowed to. Not exported. -->
+        <!-- Private launcher shortcut target and foreground fallback for tile or widget taps. -->
         <activity
             android:name=".shortcut.StartActivity"
             android:excludeFromRecents="true"

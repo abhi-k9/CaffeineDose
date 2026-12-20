@@ -24,10 +24,7 @@ import io.github.abhik9.caffeinedose.diagnostics.diagnostics
 internal class ScreenOverlay(private val context: Context) {
 
     companion object {
-        /**
-         * Whether this device is known to ignore the screen wake lock of an app that isn't visible: the screen then only
-         * stays on with the overlay. Seen on a Samsung Galaxy S24 Ultra with Android 16.
-         */
+        /** A hint for the optional permission card. Android has no API for detecting ignored screen wake locks. */
         fun isNeeded(): Boolean = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
     }
 

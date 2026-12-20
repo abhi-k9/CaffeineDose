@@ -43,24 +43,18 @@ internal class ServiceScreenKeeper(private val context: Context) : ScreenKeeper 
     override fun hold(timer: Timer): Boolean {
         val previous = AwakeState.timer
         context.diagnostics.record { "keeper: hold $timer, previous=$previous, pending starts=${AwakeState.pendingForegroundStarts}" }
-        return try {
-            // Set first: the service reads it once started, and it may be started right away.
-            AwakeState.timer = timer
-            if (previous != null) {
-                // A running foreground service keeps the app in the foreground: it can be updated from anywhere.
-                context.startService(AwakeService.intent(context, timer, foreground = false))
-            } else {
-                context.startForegroundService(AwakeService.intent(context, timer, foreground = true))
-                AwakeState.pendingForegroundStarts++
-            }
-            true
-        } catch (e: IllegalStateException) {
-            // ForegroundServiceStartNotAllowedException since Android 12, or background start restrictions: e.g. an
-            // automation intent received while the app is in the background.
-            context.diagnostics.warn("keeper: not allowed to hold the screen", e)
-            AwakeState.timer = previous
-            false
+        // Both operations and service callbacks run on the main looper. Only publish a timer after
+        // Android accepts the request, before it can deliver onStartCommand on a later turn.
+        val foreground = previous == null
+        val intent = AwakeService.intent(context, foreground)
+        val accepted = context.tryServiceStart {
+            val component = if (foreground) context.startForegroundService(intent) else context.startService(intent)
+            component != null
         }
+        if (!accepted) return false
+        if (foreground) AwakeState.pendingForegroundStarts++
+        AwakeState.timer = timer
+        return true
     }
 
     override fun release() {
@@ -69,4 +63,16 @@ internal class ServiceScreenKeeper(private val context: Context) : ScreenKeeper 
         // Clear the visible timer immediately. A pending foreground start must post its notification before the service stops.
         if (AwakeState.pendingForegroundStarts == 0) context.stopService(AwakeService.intent(context))
     }
+}
+
+/** Android may refuse either the initial request or the service's subsequent promotion to the foreground. */
+internal inline fun Context.tryServiceStart(start: () -> Boolean): Boolean = try {
+    start()
+} catch (e: IllegalStateException) {
+    // Includes ForegroundServiceStartNotAllowedException on Android 12 and later.
+    diagnostics.warn("service: start restricted", e)
+    false
+} catch (e: SecurityException) {
+    diagnostics.warn("service: permission denied", e)
+    false
 }
