@@ -59,12 +59,12 @@
 
     <string name="section_behavior">Behavior</string>
     <string name="stop_on_screen_off_title">Stop when the screen is turned off</string>
-    <string name="stop_on_screen_off_description">Turning the screen off, e.g. with the power button, ends the timer. Otherwise, the screen stays on until the timer ends, even on the lock screen.</string>
+    <string name="stop_on_screen_off_description">End the timer when you turn the screen off. If disabled, the timer keeps counting down while the screen is off.</string>
 
     <string name="overlay_warning_title">The screen may turn off anyway</string>
-    <string name="overlay_warning_body">This phone ignores the usual way of keeping the screen on. Allow CaffeineDose to display over other apps to keep it on reliably.</string>
+    <string name="overlay_warning_body">Some phones ignore the screen wake lock. If your screen turns off during a timer, try allowing CaffeineDose to display over other apps.</string>
     <string name="overlay_title">Keep the screen on over other apps</string>
-    <string name="overlay_description">Needed on some phones, e.g. Samsung, which ignore the usual way of keeping the screen on. Lets CaffeineDose show an invisible window over other apps while a timer runs.</string>
+    <string name="overlay_description">Show an invisible window while the timer runs. This helps on phones that ignore the screen wake lock.</string>
 
     <string name="section_battery">Battery</string>
     <string name="low_battery_title">Stop on low battery</string>
@@ -90,21 +90,21 @@
     <string name="diagnostics_title">Record diagnostics</string>
     <string name="diagnostics_description">Keeps a log of what the app does, to help investigate issues. It stays on this device unless you export it.</string>
     <string name="diagnostics_export">Export log</string>
-    <string name="diagnostics_export_description">Save it with device details to a file (%1$s)</string>
+    <string name="diagnostics_export_description">Save the log (%1$s), settings and device details to a file</string>
     <string name="diagnostics_clear">Clear log</string>
     <string name="diagnostics_clear_title">Clear the diagnostics log?</string>
-    <string name="diagnostics_clear_description">This deletes the entries stored on this device.</string>
+    <string name="diagnostics_clear_description">Delete both local log files? Exported copies will remain.</string>
     <string name="diagnostics_clear_failed">Could not clear the diagnostics log</string>
     <string name="diagnostics_exported">Diagnostics exported</string>
     <string name="diagnostics_export_failed">Could not export the diagnostics</string>
 
     <string name="section_automation">Automation</string>
     <string name="automation_title">Allow other apps to control the timer</string>
-    <string name="automation_description">Lets tools like Tasker start, change or stop the timer.</string>
+    <string name="automation_description">Any installed app, including tools like Tasker, can start, change or stop the timer when this is on.</string>
 
     <!-- Missing permissions -->
     <string name="requirement_notifications_title">Notifications are off</string>
-    <string name="requirement_notifications_explanation">The screen is only kept on while a notification shows it: it can’t start without it.</string>
+    <string name="requirement_notifications_explanation">Allow notifications so you can see and stop the timer while using other apps.</string>
     <string name="warning_action">Allow</string>
-    <string name="refused_toast">Android didn’t let CaffeineDose start from the background. Open the app, or turn off battery optimization for it.</string>
+    <string name="refused_toast">Android couldn’t start the timer. Open CaffeineDose and try again.</string>
 </resources>

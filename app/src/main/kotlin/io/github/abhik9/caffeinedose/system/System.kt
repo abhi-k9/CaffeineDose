@@ -31,20 +31,21 @@ fun Context.overlaySettingsIntent(): Intent = Intent(Settings.ACTION_MANAGE_OVER
 /** Last resort: OEM builds may lack, or restrict, specific settings screens. */
 private fun Context.appDetailsIntent(): Intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
 
-/**
- * Starts the first of [intents] that can be started, or else the app details settings.
- */
-fun Context.startSettings(vararg intents: Intent, start: (Intent) -> Unit = { startActivity(it) }) {
-    for (intent in listOf(*intents, appDetailsIntent())) {
-        try {
-            start(intent)
-            return
-        } catch (e: ActivityNotFoundException) {
-            diagnostics.warn("settings: no activity for $intent", e)
-        } catch (e: SecurityException) {
-            diagnostics.warn("settings: not allowed to start $intent", e)
-        }
-    }
+/** Some devices hide an activity or block the launch even after the user has unlocked the screen. */
+internal inline fun Context.tryLaunch(launch: () -> Unit): Boolean = try {
+    launch()
+    true
+} catch (e: ActivityNotFoundException) {
+    diagnostics.warn("activity: unavailable", e)
+    false
+} catch (e: SecurityException) {
+    diagnostics.warn("activity: launch denied", e)
+    false
+}
+
+/** Fall back to app details if a device lacks the specific settings screen. */
+fun Context.startSettings(intent: Intent, start: (Intent) -> Unit = { startActivity(it) }) {
+    if (!tryLaunch { start(intent) }) tryLaunch { start(appDetailsIntent()) }
 }
 
 @get:StringRes

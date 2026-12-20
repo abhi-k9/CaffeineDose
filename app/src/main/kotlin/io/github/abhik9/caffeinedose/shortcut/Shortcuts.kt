@@ -15,6 +15,7 @@ import io.github.abhik9.caffeinedose.system.settingsIntent
 import io.github.abhik9.caffeinedose.system.startSettings
 import io.github.abhik9.caffeinedose.system.title
 import io.github.abhik9.caffeinedose.system.toast
+import io.github.abhik9.caffeinedose.system.tryLaunch
 import io.github.abhik9.caffeinedose.system.untilText
 import io.github.abhik9.caffeinedose.tile.AwakeTileService
 import io.github.abhik9.caffeinedose.widget.AwakeWidget
@@ -53,7 +54,9 @@ fun Context.tapShortcut(host: ShortcutHost) {
         }
 
         // Some devices don't let a shortcut start a foreground service: start it from an activity instead.
-        ShortcutReaction.StartFromForeground -> host.whenUnlocked { host.launch(StartActivity.intent(this)) }
+        ShortcutReaction.StartFromForeground -> host.whenUnlocked {
+            if (!tryLaunch { host.launch(StartActivity.intent(this)) }) toast(R.string.refused_toast)
+        }
 
         is ShortcutReaction.Explain -> {
             toast(reaction.limit.message)

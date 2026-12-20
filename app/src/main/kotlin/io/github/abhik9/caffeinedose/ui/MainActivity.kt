@@ -2,7 +2,6 @@ package io.github.abhik9.caffeinedose.ui
 
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.app.PendingIntent
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -32,6 +31,7 @@ import io.github.abhik9.caffeinedose.system.overlaySettingsIntent
 import io.github.abhik9.caffeinedose.system.settingsIntent
 import io.github.abhik9.caffeinedose.system.startSettings
 import io.github.abhik9.caffeinedose.system.toast
+import io.github.abhik9.caffeinedose.system.tryLaunch
 import io.github.abhik9.caffeinedose.ui.theme.CaffeineDoseTheme
 import java.time.LocalDate
 
@@ -113,11 +113,7 @@ class MainActivity : ComponentActivity() {
     private fun openSettings(requirement: Requirement) = startSettings(settingsIntent(requirement))
 
     private fun exportDiagnostics() {
-        try {
-            exportDestination.launch("caffeinedose-diagnostics-${LocalDate.now()}.txt")
-        } catch (e: ActivityNotFoundException) {
-            diagnostics.warn("diagnostics: no document provider", e)
-            toast(R.string.diagnostics_export_failed)
-        }
+        val opened = tryLaunch { exportDestination.launch("caffeinedose-diagnostics-${LocalDate.now()}.txt") }
+        if (!opened) toast(R.string.diagnostics_export_failed)
     }
 }
