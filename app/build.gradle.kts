@@ -7,7 +7,7 @@ plugins {
 
 val versionMajor = 1
 val versionMinor = 2
-val versionPatch = 5
+val versionPatch = 6
 val versionBuild = 0
 val appVersionName = "$versionMajor.$versionMinor.$versionPatch"
 

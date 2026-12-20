@@ -1,0 +1,4 @@
+• Tile and widget taps start a fresh timer if the previous one has just expired.
+• Choosing a preset on Android 8 keeps the keyboard from reopening.
+• Invalid automation durations are ignored. If Android refuses a start, the previous timer stays in place.
+• Diagnostics use less space and omit exception messages and detailed process exit descriptions.
