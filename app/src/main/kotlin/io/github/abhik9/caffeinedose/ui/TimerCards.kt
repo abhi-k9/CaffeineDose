@@ -30,6 +30,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -207,10 +210,14 @@ private fun DurationEditor(initial: Int, running: Boolean, onStart: (Int) -> Uni
     val total = draft.totalMinutes
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PRESETS_MINUTES.forEach { preset ->
+            val chipFocus = remember { FocusRequester() }
             FilterChip(
+                modifier = Modifier.focusProperties { canFocus = true }.focusRequester(chipFocus),
                 selected = total == preset,
                 onClick = {
-                    focus.clearFocus()
+                    // Android 8 can refocus the first editor when focus is cleared. Let the selected
+                    // preset take focus even in touch mode so the keyboard stays out of the way.
+                    if (!chipFocus.requestFocus()) focus.clearFocus()
                     hours = (preset / 60).toString()
                     minutes = (preset % 60).toString()
                 },

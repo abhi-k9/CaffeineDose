@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -69,9 +70,10 @@ class TimerControlsTest {
             .assertIsEnabled()
         hours.performTextReplacement("1.5")
         screen.onNode(start).assertIsNotEnabled()
-        screen.onNodeWithText(preset).performScrollTo().performClick()
+        screen.onNodeWithText(preset).performScrollTo().performClick().assertIsSelected()
+        // Older Android versions may return focus to the first editor after a preset is selected.
         hours.assertTextContains("0").assertIsNotFocused()
-        minutes.assertTextContains("15")
+        minutes.assertTextContains("15").assertIsNotFocused()
         screen.onNodeWithText(activity.getString(R.string.action_start, preset)).assertIsEnabled()
     }
 
