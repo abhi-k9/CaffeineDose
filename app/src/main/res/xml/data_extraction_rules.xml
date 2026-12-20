@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+: nothing leaves the device, neither to the cloud nor to a new device. -->
+<!-- Android 12 and later exclude app storage from both cloud backup and device transfer. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

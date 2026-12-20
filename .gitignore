@@ -23,7 +23,14 @@ captures/
 # Secrets: never commit keystores or signing configuration
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pem
 keystore.properties
+
+# Local test reports and user-selected diagnostics exports
+/device-test/
+caffeinedose-diagnostics-*.txt
 
 # OS
 .DS_Store

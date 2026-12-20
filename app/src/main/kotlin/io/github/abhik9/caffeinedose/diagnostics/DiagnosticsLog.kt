@@ -1,6 +1,7 @@
 package io.github.abhik9.caffeinedose.diagnostics
 
 import android.content.Context
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import io.github.abhik9.caffeinedose.core.EventLog
@@ -35,6 +36,7 @@ class DiagnosticsLog internal constructor(
     companion object {
         private const val TAG = "CaffeineDose"
         private const val MAX_FILE_BYTES = 256 * 1024L
+        private const val MAX_MESSAGE_CHARS = 2048
 
         @Volatile
         private var instance: DiagnosticsLog? = null
@@ -70,10 +72,11 @@ class DiagnosticsLog internal constructor(
         writer.executor.execute { append(line) }
     }
 
-    /** Something went wrong but is handled: logged to Logcat, and recorded. */
+    /** Use a fixed description. Framework exceptions may include document URIs, file paths or intent data. */
     fun warn(message: String, error: Throwable? = null) {
-        Log.w(TAG, message, error)
-        record { if (error == null) message else "$message: $error" }
+        val summary = if (error == null) message else "$message: ${error.javaClass.simpleName}"
+        Log.w(TAG, summary)
+        record { summary }
     }
 
     /** Records synchronously, e.g. right before the process dies after a crash. */
@@ -86,7 +89,12 @@ class DiagnosticsLog internal constructor(
     @Throws(IOException::class)
     suspend fun export(output: OutputStream, header: String) {
         val contents = withContext(writer) {
-            synchronized(lock) { listOf(previous, current).filter(File::isFile).map(File::readBytes) }
+            synchronized(lock) {
+                listOf(previous, current).filter(File::isFile).map { file ->
+                    // Older versions could append an entire stack trace past the rotation threshold.
+                    if (file.length() > MAX_FILE_BYTES) "[oversized legacy log omitted]\n".toByteArray() else file.readBytes()
+                }
+            }
         }
         // A slow destination must not block recording, rotation or a synchronous crash report.
         output.write("$header\n--- Log ---\n".toByteArray())
@@ -113,25 +121,27 @@ class DiagnosticsLog internal constructor(
 
     private fun line(message: () -> String): String {
         val text = try {
-            message()
+            message().take(MAX_MESSAGE_CHARS)
         } catch (e: RuntimeException) {
-            "<message failed: $e>"
+            "<message failed: ${e.javaClass.simpleName}>"
         }
         // Wall clock for humans, elapsedRealtime to compare with timer deadlines.
         val now = OffsetDateTime.now().truncatedTo(ChronoUnit.MILLIS)
-        return "$now [${SystemClock.elapsedRealtime()}] [${Thread.currentThread().name}] $text"
+        val thread = if (Looper.myLooper() == Looper.getMainLooper()) "main" else "worker"
+        return "$now [${SystemClock.elapsedRealtime()}] [$thread] $text"
     }
 
     private fun append(line: String) {
+        val entry = "$line\n".toByteArray()
         synchronized(lock) {
             try {
-                dir.mkdirs()
-                if (current.length() >= MAX_FILE_BYTES) {
+                if (!dir.isDirectory) dir.mkdirs()
+                if (current.length() + entry.size > MAX_FILE_BYTES) {
                     Files.move(current.toPath(), previous.toPath(), REPLACE_EXISTING)
                 }
-                current.appendText(line + "\n")
+                current.appendBytes(entry)
             } catch (e: IOException) {
-                Log.w(TAG, "Diagnostics not recorded", e)
+                Log.w(TAG, "Diagnostics not recorded: ${e.javaClass.simpleName}")
             } finally {
                 updateSize()
             }

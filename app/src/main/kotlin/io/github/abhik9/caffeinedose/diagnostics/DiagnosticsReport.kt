@@ -29,7 +29,7 @@ import java.time.temporal.ChronoUnit
 
 /**
  * Snapshot of the app and device state, written at the top of an exported diagnostics log.
- * It only contains technical details: no personal data.
+ * Prefer platform reason codes over free-form descriptions, which may contain paths or other app data.
  */
 internal object DiagnosticsReport {
 
@@ -51,7 +51,7 @@ internal object DiagnosticsReport {
         appendLine("CaffeineDose diagnostics")
         appendLine("Generated: ${OffsetDateTime.now().truncatedTo(ChronoUnit.SECONDS)} [elapsedRealtime ${SystemClock.elapsedRealtime()}]")
         appendLine("App: ${info.versionName} (${PackageInfoCompat.getLongVersionCode(info)}), ${app.packageName}")
-        appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${sdkVersion()}), ${Build.DISPLAY}")
+        appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${sdkVersion()})")
         appendLine("Notifications enabled: ${notifications.areNotificationsEnabled()}")
         val channel = notifications.getNotificationChannel(DoseNotification.CHANNEL_ID)
         appendLine("Timer channel importance: ${channel?.importance ?: "not created"}")
@@ -82,7 +82,7 @@ internal object DiagnosticsReport {
             val time = OffsetDateTime.ofInstant(Instant.ofEpochMilli(exit.timestamp), ZoneId.systemDefault())
                 .truncatedTo(ChronoUnit.SECONDS)
             val reason = EXIT_REASONS.getOrNull(exit.reason) ?: "reason ${exit.reason}"
-            appendLine("  $time $reason, status ${exit.status}, importance ${exit.importance}: ${exit.description}")
+            appendLine("  $time $reason, status ${exit.status}, importance ${exit.importance}")
         }
     }
 

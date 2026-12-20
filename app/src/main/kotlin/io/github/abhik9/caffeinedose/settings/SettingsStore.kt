@@ -157,8 +157,8 @@ class SettingsStore private constructor(
     /** A value stored with another type throws [ClassCastException]: fall back to the default. */
     private inline fun <T> read(key: String, default: T, getter: (String, T) -> T): T = try {
         getter(key, default)
-    } catch (e: ClassCastException) {
-        Log.w(TAG, "Invalid value for $key", e)
+    } catch (_: ClassCastException) {
+        Log.w(TAG, "Invalid value for $key")
         default
     }
 }

@@ -21,8 +21,11 @@ class CaffeineDoseApp : Application() {
         val log = diagnostics
         val default = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            // Never let diagnostics get in the way of the regular crash handling.
-            runCatching { log.recordNow { "crash in ${thread.name}: ${error.stackTraceToString()}" } }
+            try {
+                log.recordNow { "crash: ${error.javaClass.simpleName}" }
+            } catch (_: Throwable) {
+                // Even a failure to allocate memory here must not replace the original crash.
+            }
             default?.uncaughtException(thread, error)
         }
     }
