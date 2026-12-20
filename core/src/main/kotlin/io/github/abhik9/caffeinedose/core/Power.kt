@@ -1,20 +1,18 @@
 package io.github.abhik9.caffeinedose.core
 
-/** The device's power supply. */
-interface PowerSource {
-    /** Whether a charger is plugged in. */
-    fun isPluggedIn(): Boolean
+/** One battery broadcast. [level] is a percentage, or null when the device can't report it. */
+data class BatteryStatus(val pluggedIn: Boolean, val level: Int?)
 
-    /** Battery level, in percent; `null` when unknown. */
-    fun batteryLevel(): Int?
+/** Read a fresh snapshot for each decision. Battery Saver is a separate system query. */
+interface PowerSource {
+    fun battery(): BatteryStatus
 
     fun isBatterySaverOn(): Boolean
 
     companion object {
         /** Always plugged in: nothing ever limits a timer. */
         val MAINS = object : PowerSource {
-            override fun isPluggedIn() = true
-            override fun batteryLevel(): Int? = null
+            override fun battery() = BatteryStatus(pluggedIn = true, level = null)
             override fun isBatterySaverOn() = false
         }
     }
@@ -48,9 +46,10 @@ data class BatteryLimits(
     fun limit(power: PowerSource, untilUnplugged: Boolean = false): PowerLimit? {
         // These reads cross into Android system services. The default timed session needs none of them.
         if (!untilUnplugged && stopAtPercent == null && !stopOnBatterySaver) return null
-        if (power.isPluggedIn()) return null
+        val battery = power.battery()
+        if (battery.pluggedIn) return null
         if (untilUnplugged) return PowerLimit.UNPLUGGED
-        val level = if (stopAtPercent != null) power.batteryLevel() else null
+        val level = battery.level
         return when {
             stopAtPercent != null && level != null && level <= stopAtPercent -> PowerLimit.LOW_BATTERY
             stopOnBatterySaver && power.isBatterySaverOn() -> PowerLimit.BATTERY_SAVER

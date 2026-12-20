@@ -40,31 +40,30 @@ class CycleStepTest {
     inner class NextStep {
         @Test
         fun `without timer, the first step`() {
-            assertEquals(CycleStep.Minutes(15), nextCycleStep(steps.reversed(), null, Duration.ZERO, pluggedIn = false))
+            assertEquals(CycleStep.Minutes(15), nextCycleStep(steps.reversed(), null, Duration.ZERO))
         }
 
         @Test
         fun `then the first step longer than what is left`() {
-            assertEquals(CycleStep.Minutes(60), nextCycleStep(steps, timer, 15.minutes - 1.seconds, pluggedIn = false))
+            assertEquals(CycleStep.Minutes(60), nextCycleStep(steps, timer, 15.minutes - 1.seconds))
             // Rounded up to the minute: a timer that has run for a while restarts the step it shortened under.
-            assertEquals(CycleStep.Minutes(15), nextCycleStep(steps, timer, 9.minutes + 30.seconds, pluggedIn = false))
+            assertEquals(CycleStep.Minutes(15), nextCycleStep(steps, timer, 9.minutes + 30.seconds))
         }
 
         @Test
-        fun `while charging is the longest step, only with a charger`() {
-            assertEquals(CycleStep.WhileCharging, nextCycleStep(steps, timer, 60.minutes, pluggedIn = true))
-            assertNull(nextCycleStep(steps, timer, 60.minutes, pluggedIn = false))
+        fun `while charging follows the longest timed step`() {
+            assertEquals(CycleStep.WhileCharging, nextCycleStep(steps, timer, 60.minutes))
         }
 
         @Test
         fun `past the longest step, the timer stops`() {
-            assertNull(nextCycleStep(steps, timer.copy(untilUnplugged = true), 24.minutes, pluggedIn = true))
-            assertNull(nextCycleStep(listOf(CycleStep.Minutes(15)), timer, 2.minutes * 60, pluggedIn = true))
+            assertNull(nextCycleStep(steps, timer.copy(untilUnplugged = true), 24.minutes))
+            assertNull(nextCycleStep(listOf(CycleStep.Minutes(15)), timer, 2.minutes * 60))
         }
 
         @Test
         fun `while charging alone is started, to tell why it is declined`() {
-            assertEquals(CycleStep.WhileCharging, nextCycleStep(listOf(CycleStep.WhileCharging), null, Duration.ZERO, pluggedIn = false))
+            assertEquals(CycleStep.WhileCharging, nextCycleStep(listOf(CycleStep.WhileCharging), null, Duration.ZERO))
         }
     }
 
@@ -85,17 +84,46 @@ class CycleStepTest {
 
         @Test
         fun `timed steps skip system power queries when charging is irrelevant`() {
-            val unused = object : PowerSource by power {
-                override fun isPluggedIn(): Boolean = error("Unexpected charger query")
-            }
-            val shortcuts = AwakeTimer(keeper, clock, { settings }, power = unused)
             settings = settings.copy(cycle = steps)
-            shortcuts.tap()
-            assertEquals(15.minutes, shortcuts.remaining())
-            settings = settings.copy(cycle = steps.filterIsInstance<CycleStep.Minutes>())
-            shortcuts.tap()
-            assertEquals(60.minutes, shortcuts.remaining())
-            assertEquals(StartResult.Stopped, shortcuts.tap())
+            awake.tap()
+            assertEquals(15.minutes, awake.remaining())
+            awake.tap()
+            assertEquals(60.minutes, awake.remaining())
+            assertEquals(0, power.reads)
+        }
+
+        @Test
+        fun `one snapshot per tap and only one charger check at the final step`() {
+            var snapshots = 0
+            val shortcuts = AwakeTimer(keeper, clock, {
+                snapshots++
+                settings.copy(cycle = steps)
+            }, power)
+            repeat(3) { shortcuts.tap() }
+            assertEquals(3, snapshots)
+            assertEquals(1, power.reads)
+            assertTrue(keeper.held!!.untilUnplugged)
+        }
+
+        @Test
+        fun `unplugged final step stops an active timer but explains an idle refusal`() {
+            power.pluggedIn = false
+            settings = settings.copy(cycle = listOf(CycleStep.WhileCharging))
+            awake.start()
+            assertEquals(StartResult.Stopped, awake.tap())
+            assertEquals(StartResult.Declined(PowerLimit.UNPLUGGED), awake.tap())
+        }
+
+        @Test
+        fun `a delayed expiry does not consume the next tap or toggle`() {
+            awake.startUntilUnplugged()
+            clock.advance(MAX_TIMER_DURATION)
+            settings = settings.copy(cycle = steps)
+            awake.tap()
+            assertEquals(15.minutes, awake.remaining())
+            clock.advance(15.minutes)
+            awake.toggle()
+            assertEquals(settings.initial, awake.remaining())
         }
 
         @Test

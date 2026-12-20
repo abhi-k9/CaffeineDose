@@ -42,21 +42,16 @@ fun List<CycleStep>.ordered(): List<CycleStep> = distinct().sortedBy { step ->
 }
 
 /**
- * What a tap starts when stepping through [steps]: the first step without [running] timer, then the first step longer
- * than its [remaining] time rounded up to the minute. `null` past the longest step: the tap stops the timer.
- *
- * Keeping the screen on while charging is the longest step: it is skipped without a charger once a timer runs, but
- * started (and declined, which tells why) when it is the only one.
+ * Select the shortest step longer than the remaining time, rounded up to the minute. Lists supplied
+ * by callers may be unsorted or contain duplicates. Only [AwakeTimer.tap] needs to check power, and
+ * only if charging actually wins. A tap during a charging session always stops it.
  */
-fun nextCycleStep(steps: List<CycleStep>, running: Timer?, remaining: Duration, pluggedIn: Boolean): CycleStep? {
-    val ordered = steps.ordered()
-    if (running == null) return ordered.firstOrNull()
-    if (running.untilUnplugged) return null
-    val left = ceilMinutes(remaining)
-    return ordered.firstOrNull { step ->
-        when (step) {
-            is CycleStep.Minutes -> step.minutes > left
-            CycleStep.WhileCharging -> pluggedIn
-        }
+fun nextCycleStep(steps: List<CycleStep>, running: Timer?, remaining: Duration): CycleStep? {
+    if (running?.untilUnplugged == true) return null
+    val left = if (running == null) 0 else ceilMinutes(remaining)
+    var next: CycleStep.Minutes? = null
+    for (step in steps) {
+        if (step is CycleStep.Minutes && step.minutes > left && (next == null || step.minutes < next.minutes)) next = step
     }
+    return next ?: CycleStep.WhileCharging.takeIf { it in steps }
 }

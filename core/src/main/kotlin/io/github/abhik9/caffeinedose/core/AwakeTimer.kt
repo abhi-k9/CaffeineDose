@@ -48,31 +48,40 @@ class AwakeTimer(
     fun missingRequirement(): Requirement? = if (!keeper.isAvailable()) Requirement.NOTIFICATIONS else null
 
     /**
-     * Starts a timer of [duration] (capped to [MAX_TIMER_DURATION]), replacing the running one.
+     * Starts a timer of [duration] or the configured initial duration when omitted. Replaces any active
+     * timer and caps the new duration at [MAX_TIMER_DURATION].
      * A [duration] under a millisecond (e.g. zero or negative) stops the timer.
      */
-    fun start(duration: Duration = settings().initial): StartResult = doStart(duration).also { result ->
-        log.record { "start($duration): $result" }
+    fun start(duration: Duration? = null): StartResult = startTimed(duration, settings())
+
+    private fun startTimed(duration: Duration?, options: TimerSettings): StartResult {
+        val requested = duration ?: options.initial
+        return doStart(requested, options.battery).also { result ->
+            log.record { "start($requested): $result" }
+        }
     }
 
     /**
      * Keeps the screen on until the charger is unplugged, replacing the running timer. Declined when no charger is
      * plugged in. Like any timer, it never lasts more than [MAX_TIMER_DURATION].
      */
-    fun startUntilUnplugged(): StartResult = doStart(MAX_TIMER_DURATION, untilUnplugged = true).also { result ->
-        log.record { "startUntilUnplugged: $result" }
-    }
+    fun startUntilUnplugged(): StartResult = startCharging(settings().battery)
 
-    private fun doStart(duration: Duration, untilUnplugged: Boolean = false): StartResult {
+    private fun startCharging(limits: BatteryLimits): StartResult =
+        doStart(MAX_TIMER_DURATION, limits, untilUnplugged = true).also { result ->
+            log.record { "startUntilUnplugged: $result" }
+        }
+
+    private fun doStart(duration: Duration, limits: BatteryLimits, untilUnplugged: Boolean = false): StartResult {
         // In whole milliseconds, the resolution of the clocks: a shorter timer would have ended already.
         val millis = duration.coerceAtMost(MAX_TIMER_DURATION).inWholeMilliseconds
         if (millis <= 0) return stopped()
-        return holdIfAllowed(Timer(deadline = clock.elapsedMillis() + millis, endsAt = clock.wallMillis() + millis, untilUnplugged))
+        return holdIfAllowed(Timer(deadline = clock.elapsedMillis() + millis, endsAt = clock.wallMillis() + millis, untilUnplugged), limits)
     }
 
-    private fun holdIfAllowed(timer: Timer): StartResult {
+    private fun holdIfAllowed(timer: Timer, limits: BatteryLimits): StartResult {
         missingRequirement()?.let { return StartResult.Blocked(it) }
-        settings().battery.limit(power, timer.untilUnplugged)?.let { return StartResult.Declined(it) }
+        limits.limit(power, timer.untilUnplugged)?.let { return StartResult.Declined(it) }
         return hold(timer)
     }
 
@@ -106,24 +115,29 @@ class AwakeTimer(
     }
 
     /** Automation toggles the default timer. Tile and widget taps use [tap] to honor the configured cycle. */
-    fun toggle(): StartResult = if (current() == null) start() else stopped()
+    fun toggle(): StartResult = if (remaining()?.isPositive() == true) stopped() else start()
 
     /**
      * What a tap on a shortcut (Quick Settings tile, home screen widget) does: toggles the default timer, or steps
      * through [TimerSettings.cycle] when set, see [nextCycleStep].
      */
     fun tap(): StartResult {
-        val steps = settings().cycle
-        if (steps.isEmpty()) return toggle()
-        val running = current()
-        // Starting the first step checks its own power requirements. A charging session always stops on tap.
-        val checkCharger = running?.untilUnplugged == false && CycleStep.WhileCharging in steps
-        val next = nextCycleStep(steps, running, running?.remaining(clock) ?: Duration.ZERO, checkCharger && power.isPluggedIn())
+        val options = settings()
+        val current = current()
+        val remaining = current?.remaining(clock) ?: Duration.ZERO
+        // Expiry callbacks can lag behind elapsed time after sleep. A tap should start a fresh session.
+        val running = current?.takeIf { remaining.isPositive() }
+        if (options.cycle.isEmpty()) return if (running == null) startTimed(null, options) else stopped()
+        val next = nextCycleStep(options.cycle, running, remaining)
         log.record { "tap: next step $next" }
         return when (next) {
             null -> stopped()
-            is CycleStep.Minutes -> start(next.minutes.minutes)
-            CycleStep.WhileCharging -> startUntilUnplugged()
+            is CycleStep.Minutes -> startTimed(next.minutes.minutes, options)
+            CycleStep.WhileCharging -> {
+                val result = startCharging(options.battery)
+                // Skip an unavailable final step. When it is the only step, explain why it can't start.
+                if (running != null && result == StartResult.Declined(PowerLimit.UNPLUGGED)) stopped() else result
+            }
         }
     }
 
@@ -137,7 +151,9 @@ class AwakeTimer(
      * A timer that lasts until the charger is unplugged has no time to adjust: it is only re-displayed.
      * @return `null` when there is no running timer.
      */
-    fun adjust(delta: Duration, mayEnd: Boolean = true): StartResult? {
+    fun adjust(delta: Duration, mayEnd: Boolean = true): StartResult? = adjust(delta, mayEnd, settings().battery)
+
+    private fun adjust(delta: Duration, mayEnd: Boolean, limits: BatteryLimits): StartResult? {
         val current = current() ?: return null
         // The deadline also identifies notification callbacks. Base the entire adjustment on one elapsed-clock
         // sample so permission checks or logging cannot shift that identity during a refresh.
@@ -148,16 +164,16 @@ class AwakeTimer(
         val requested = (remaining + delta).coerceAtMost(MAX_TIMER_DURATION).inWholeMilliseconds
         val millis = if (requested > 0 || mayEnd) requested else remaining.inWholeMilliseconds
         if (millis <= 0) return stopped()
-        return holdIfAllowed(Timer(deadline = now + millis, endsAt = clock.wallMillis() + millis))
+        return holdIfAllowed(Timer(deadline = now + millis, endsAt = clock.wallMillis() + millis), limits)
     }
 
-    fun extend(): StartResult? = adjust(settings().increment)
+    fun extend(): StartResult? = settings().let { adjust(it.increment, mayEnd = true, it.battery) }
 
     /**
      * Displayed actions can become stale as time goes by: a tap on "−" never ends a timer before its deadline, only
      * "Stop" does.
      */
-    fun reduce(): StartResult? = adjust(-settings().decrement, mayEnd = false)
+    fun reduce(): StartResult? = settings().let { adjust(-it.decrement, mayEnd = false, it.battery) }
 
     /** Re-displays the running timer, e.g. after a settings change. */
     fun refresh(): StartResult? = adjust(Duration.ZERO)
@@ -182,7 +198,7 @@ class AwakeTimer(
     }
 
     fun execute(command: TimerCommand): StartResult? = when (command) {
-        is TimerCommand.Start -> start(command.duration ?: settings().initial)
+        is TimerCommand.Start -> start(command.duration)
         TimerCommand.StartUntilUnplugged -> startUntilUnplugged()
         is TimerCommand.Adjust -> adjust(command.delta)
         TimerCommand.Extend -> extend()

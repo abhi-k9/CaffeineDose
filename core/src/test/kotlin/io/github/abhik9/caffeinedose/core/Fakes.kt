@@ -33,7 +33,13 @@ class FakeKeeper(var available: Boolean = true, var permitted: Boolean = true) :
 }
 
 class FakePower(var pluggedIn: Boolean = true, var level: Int? = 100, var batterySaver: Boolean = false) : PowerSource {
-    override fun isPluggedIn() = pluggedIn
-    override fun batteryLevel() = level
+    var reads = 0
+        private set
+
+    override fun battery(): BatteryStatus {
+        reads++
+        return BatteryStatus(pluggedIn, level)
+    }
+
     override fun isBatterySaverOn() = batterySaver
 }
