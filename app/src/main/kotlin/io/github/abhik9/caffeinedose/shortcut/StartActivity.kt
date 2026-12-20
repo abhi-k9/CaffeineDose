@@ -3,6 +3,7 @@ package io.github.abhik9.caffeinedose.shortcut
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import io.github.abhik9.caffeinedose.automation.timerCommand
 import io.github.abhik9.caffeinedose.awakeTimer
 import io.github.abhik9.caffeinedose.core.Automation
 import io.github.abhik9.caffeinedose.core.AwakeTimer
@@ -32,14 +33,14 @@ class StartActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // Started once the activity is in the foreground.
-        val action = intent.action
-        diagnostics.record { "shortcut: ${action ?: "tap"} from the foreground" }
         val timer = awakeTimer()
-        val result = if (action == null) {
+        val result = if (intent.action == null) {
+            diagnostics.record { "shortcut: tap from the foreground" }
             timer.tap()
         } else {
-            val seconds = intent.getLongExtra(Automation.EXTRA_DURATION, 0L).takeIf { it != 0L }
-            Automation.parse(action, seconds)?.let(timer::execute)
+            val command = intent.timerCommand()
+            diagnostics.record { "shortcut: ${command ?: "ignored"} from the foreground" }
+            command?.let(timer::execute)
         }
         if (result is StartResult.Blocked) startSettings(settingsIntent(result.requirement))
         reportBlocked(result)
