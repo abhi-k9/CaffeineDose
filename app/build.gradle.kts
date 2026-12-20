@@ -39,7 +39,9 @@ fun requiredSigningValue(name: String): String =
 
 android {
     namespace = "io.github.abhik9.caffeinedose"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "io.github.abhik9.caffeinedose"
@@ -54,7 +56,7 @@ android {
         val storeFile = signingValue("storeFile")
         if (storeFile != null) {
             create("release") {
-                this.storeFile = file(storeFile).also { require(it.isFile) { "Release keystore not found: $it" } }
+                this.storeFile = file(storeFile).also { require(it.isFile) { "Configured release keystore not found" } }
                 storePassword = requiredSigningValue("storePassword")
                 keyAlias = requiredSigningValue("keyAlias")
                 keyPassword = requiredSigningValue("keyPassword")

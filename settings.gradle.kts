@@ -15,18 +15,17 @@ pluginManagement {
 }
 
 /**
- * Patched versions of libraries the Android Gradle Plugin and lint bring in, flagged by Dependabot. Build tools only:
- * none of them ends up in the app. Never a downgrade, as the highest requested version wins. Remove an entry once the
- * Android Gradle Plugin requires that version or a later one.
+ * Minimum versions for transitive build tools. Gradle selects a newer version when requested.
+ * Remove a constraint when both the Android plugin and the separate lint classpath have caught up.
  */
 val patchedBuildDependencies = listOf(
-    "org.bouncycastle:bcprov-jdk18on:1.86",
-    "org.bouncycastle:bcpkix-jdk18on:1.86",
+    "org.bouncycastle:bcprov-jdk18on:1.87",
+    "org.bouncycastle:bcpkix-jdk18on:1.87",
     "org.jdom:jdom2:2.0.6.1",
     "org.apache.httpcomponents:httpclient:4.5.14",
-    "org.apache.commons:commons-lang3:3.21.0",
-    "org.bitbucket.b_c:jose4j:0.9.6",
-    "com.google.guava:guava:33.7.2-jre",
+    "org.apache.commons:commons-lang3:3.22.0",
+    "org.bitbucket.b_c:jose4j:0.9.7",
+    "com.google.guava:guava:33.8.0-jre",
 )
 
 /** Constrains the dependencies of the module it applies to, and so the whole graph, to [constraints]. */

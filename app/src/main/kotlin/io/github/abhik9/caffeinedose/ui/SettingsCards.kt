@@ -81,7 +81,7 @@ internal fun DurationsCard(state: MainUiState, onEdit: (DurationSetting) -> Unit
         if (index > 0) SettingsDivider()
         val minutes = state.settings.minutes(setting)
         ListItem(
-            headlineContent = { Text(stringResource(setting.title)) },
+            content = { Text(stringResource(setting.title)) },
             supportingContent = { Text(stringResource(setting.description)) },
             trailingContent = {
                 SettingValue(
@@ -101,7 +101,7 @@ internal fun DurationsCard(state: MainUiState, onEdit: (DurationSetting) -> Unit
 @Composable
 internal fun AppearanceCard(state: MainUiState, actions: MainActions, modifier: Modifier = Modifier) = SettingsCard(modifier) {
     ListItem(
-        headlineContent = { Text(stringResource(R.string.theme_title)) },
+        content = { Text(stringResource(R.string.theme_title)) },
         supportingContent = {
             SingleChoiceSegmentedButtonRow(
                 Modifier
@@ -172,14 +172,14 @@ internal fun DiagnosticsCard(
         val size = Formatter.formatShortFileSize(LocalContext.current, state.diagnosticsLogBytes)
         SettingsDivider()
         ListItem(
-            headlineContent = { Text(stringResource(R.string.diagnostics_export)) },
+            content = { Text(stringResource(R.string.diagnostics_export)) },
             supportingContent = { Text(stringResource(R.string.diagnostics_export_description, size)) },
             colors = settingsItemColors(),
             modifier = Modifier.clickable(onClick = onExport),
         )
         SettingsDivider()
         ListItem(
-            headlineContent = { Text(stringResource(R.string.diagnostics_clear)) },
+            content = { Text(stringResource(R.string.diagnostics_clear)) },
             colors = settingsItemColors(),
             modifier = Modifier.clickable { confirmClear = true },
         )
@@ -221,7 +221,7 @@ private fun SwitchItem(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) = ListItem(
-    headlineContent = { Text(stringResource(title)) },
+    content = { Text(stringResource(title)) },
     supportingContent = { Text(stringResource(description)) },
     trailingContent = { Switch(checked = checked, onCheckedChange = null) },
     colors = settingsItemColors(),
@@ -244,7 +244,7 @@ internal fun ShortcutsCard(state: MainUiState, actions: MainActions, onEditSteps
         if (state.settings.cycleEnabled) {
             SettingsDivider()
             ListItem(
-                headlineContent = { Text(stringResource(R.string.cycle_steps)) },
+                content = { Text(stringResource(R.string.cycle_steps)) },
                 supportingContent = { Text(state.settings.cycleSteps.map { cycleStepLabel(it) }.joinToString(" → ")) },
                 colors = settingsItemColors(),
                 modifier = Modifier.clickable(onClick = onEditSteps),
@@ -317,7 +317,7 @@ internal fun BatteryCard(state: MainUiState, actions: MainActions, onEditLevel: 
         if (state.settings.lowBatteryStop) {
             SettingsDivider()
             ListItem(
-                headlineContent = { Text(stringResource(R.string.low_battery_level)) },
+                content = { Text(stringResource(R.string.low_battery_level)) },
                 supportingContent = { Text(stringResource(R.string.low_battery_level_description)) },
                 trailingContent = { SettingValue(formatPercent(state.settings.lowBatteryPercent)) },
                 colors = settingsItemColors(),
