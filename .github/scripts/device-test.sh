@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs CaffeineDose on a connected device or emulator and checks, second by second, that the screen stays on while a
 # timer runs (screen state, wake lock, overlay, process, foreground service, notification), and that everything is
-# released once it ends. The app's own diagnostics log is collected: debug builds record it by default.
+# released once it ends. Save only the sampled state and verdicts, never raw device logs.
 #
 # Use a disposable emulator. The scenarios change the screen timeout, lock settings and overlay permission.
 # Usage: device-test.sh <debug APK> [output directory]
@@ -18,24 +18,30 @@ screen_timeout_s=15
 failures=0
 
 mkdir -p "$out"
+: > "$out/timeline.txt"
 
 device() { adb shell "$@" | tr -d '\r'; }
 
-wakefulness() { device dumpsys power | sed -n 's/^ *mWakefulness=//p' | head -n 1; }
+# Consume the full dump under pipefail. A missing state must fail the check, even after a stop.
+wakefulness() { awk -F= '/^ *mWakefulness=/ && !found { print $2; found=1 } END { if (!found) exit 1 }'; }
 
 wake() {
   for _ in 1 2 3 4 5; do
     device input keyevent KEYCODE_WAKEUP
     device wm dismiss-keyguard || true
     sleep 1
-    if [ "$(wakefulness)" = Awake ]; then return; fi
+    if [ "$(device dumpsys power | wakefulness)" = Awake ]; then return; fi
   done
-  echo "Could not wake the device up" >&2
+  echo "Could not wake the device up" | tee -a "$out/summary.txt" >&2
+  return 1
 }
 
 # Active wake locks only: the dump also lists the history of the wake locks.
 held_lock() {
-  device dumpsys power | awk '/Wake Locks: size=/ { f = 1; next } f && /^ *$/ { exit } f' | grep "CaffeineDose:screen" | head -n 1 | sed 's/^ *//'
+  awk '/Wake Locks: size=/ { active=1; section=1; next }
+       /^ *$/ { active=0 }
+       active && /CaffeineDose:screen/ { held=1 }
+       END { if (!section) exit 1; print held+0 }'
 }
 
 click_tile() {
@@ -67,7 +73,7 @@ verdict() { # <scenario> <ok> <description>
   if [ "$2" = 1 ]; then
     echo "PASS $1: $3" | tee -a "$out/summary.txt"
   else
-    echo "FAIL $1: $3, see $out/timeline.txt" | tee -a "$out/summary.txt"
+    echo "FAIL $1 (expected $3). See timeline.txt" | tee -a "$out/summary.txt"
     failures=$((failures + 1))
   fi
 }
@@ -75,72 +81,78 @@ verdict() { # <scenario> <ok> <description>
 # Samples the state every second for <seconds>, then checks <expectation>:
 # - held: a timer runs, the screen stays on, held by the service, in the same process (and by the overlay with
 #   "overlay"),
-# - released: the timer ended, nothing is held anymore, and the screen turns off after the usual timeout,
-# - none: only recorded.
+# - released: nothing is held and the screen turns off after the usual timeout.
 sample() { # <scenario> <seconds> <expectation> [overlay]
   local scenario=$1 seconds=$2 expectation=$3 with_overlay=${4:-}
-  local start now state lock pid foreground notification overlay ok=1 pids="" shown=0
+  local start now power state lock pid foreground notification overlay ok=1 first_pid="" shown=0
   start=$(date +%s)
   while now=$(date +%s); [ $((now - start)) -lt "$seconds" ]; do
-    state=$(wakefulness)
-    lock=$(held_lock || true)
+    # Read screen state and the active lock from the same snapshot.
+    power=$(device dumpsys power)
+    state=$(wakefulness <<< "$power")
+    lock=$(held_lock <<< "$power")
     pid=$(device pidof "$pkg" || true)
-    foreground=$(device dumpsys activity services "$pkg" | grep -c "isForeground=true" || true)
-    notification=$(device dumpsys notification | grep -c "pkg=$pkg" || true)
-    overlay=$(device dumpsys window windows | grep -c "u0 CaffeineDose}" || true)
+    foreground=$(device dumpsys activity services "$pkg" | awk '/isForeground=true/ { found=1 } END { print found+0 }')
+    notification=$(device cmd notification list | awk -v key="|$pkg|1|" 'index($0, key) { found=1 } END { print found+0 }')
+    overlay=$(device dumpsys window windows | awk '/u0 CaffeineDose}/ { found=1 } END { print found+0 }')
     printf '%-16s t=%3ss screen=%-8s pid=%-6s foreground=%s notification=%s overlay=%s lock=%s\n' \
       "$scenario" $((now - start)) "$state" "${pid:-none}" "$foreground" "$notification" "$overlay" "${lock:-none}" |
       tee -a "$out/timeline.txt"
     if [ "$expectation" = held ]; then
-      if [ "$state" != Awake ] || [ -z "$lock" ] || [ "$foreground" = 0 ]; then ok=0; fi
+      if [ -z "$first_pid" ]; then first_pid=$pid; fi
+      if [ -z "$pid" ] || [ "$pid" != "$first_pid" ] || [ "$state" != Awake ] ||
+        [ "$lock" != 1 ] || [ "$foreground" != 1 ] || [ "$notification" != 1 ]; then ok=0; fi
       if [ "$overlay" != 0 ]; then shown=1; fi
-      pids="$pids ${pid:-none}"
     fi
     sleep 1
   done
   case $expectation in
     held)
-      if [ "$(echo "$pids" | tr ' ' '\n' | sed '/^$/d' | sort -u | wc -l)" -ne 1 ]; then ok=0; fi
       if [ -n "$with_overlay" ] && [ "$shown" = 0 ]; then ok=0; fi
-      verdict "$scenario" "$ok" "the screen stayed on, held by the service${with_overlay:+ and the overlay}, in the same process"
+      verdict "$scenario" "$ok" "an awake screen, foreground service, notification, wake lock${with_overlay:+ and overlay} in one process"
       ;;
     released)
       # The last sample: the screen must be off, and nothing held.
-      if [ "$state" = Awake ] || [ -n "$lock" ] || [ "$overlay" != 0 ] || [ "$foreground" != 0 ]; then ok=0; fi
-      verdict "$scenario" "$ok" "everything was released and the screen turned off"
+      if [ "$state" != Asleep ] && [ "$state" != Dozing ]; then ok=0; fi
+      if [ "$lock" != 0 ] || [ "$overlay" != 0 ] || [ "$foreground" != 0 ] || [ "$notification" != 0 ]; then ok=0; fi
+      verdict "$scenario" "$ok" "screen off with all timer resources released"
       ;;
   esac
 }
 
 # The emulator reports a completed boot before every system service answers.
-for _ in $(seq 1 60); do
-  if device service check power | grep -q ": found" && device service check input | grep -q ": found" &&
-    device service check window | grep -q ": found"; then
+service_ready() { [[ $(device service check "$1") == *": found" ]]; }
+
+for attempt in {1..60}; do
+  if service_ready power && service_ready input && service_ready window && service_ready notification; then
     break
+  fi
+  if [ "$attempt" = 60 ]; then
+    echo "Android system services did not become ready" >&2
+    exit 1
   fi
   sleep 3
 done
 sleep 10
 
-echo "Device: $(device getprop ro.product.model), Android $(device getprop ro.build.version.release) (API $(device getprop ro.build.version.sdk))" |
-  tee "$out/summary.txt"
+api=$(device getprop ro.build.version.sdk)
+echo "Android API $api" | tee "$out/summary.txt"
 
 adb install -r "$apk" > /dev/null
-device pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+if [ "$api" -ge 33 ]; then device pm grant "$pkg" android.permission.POST_NOTIFICATIONS; fi
 device settings put global stay_on_while_plugged_in 0
 device svc power stayon false
 device settings put system screen_off_timeout $((screen_timeout_s * 1000))
 device locksettings set-disabled true || true
 device cmd statusbar add-tile "$tile" || true
-device logcat -c
+started=$(device date +%s).000
 
 # Without timer, the screen turns off after the timeout: checks that the device and this script behave as expected.
 wake
-sample baseline 25 none
+sample baseline 25 released
 
 start_from_app 300
 sample app 40 held
-device dumpsys power > "$out/dumpsys-power-while-held.txt"
 automation STOP
 sample app-stopped 25 released
 
@@ -163,14 +175,10 @@ automation STOP
 sample overlay-stopped 25 released
 device appops set "$pkg" SYSTEM_ALERT_WINDOW default
 
-device logcat -d -v time > "$out/logcat.txt"
-device dumpsys activity exit-info "$pkg" > "$out/exit-info.txt" || true
-device run-as "$pkg" cat no_backup/diagnostics/diagnostics.log > "$out/diagnostics.log" || true
-
-echo "== Crashes" | tee -a "$out/summary.txt"
-grep -A 20 "FATAL EXCEPTION" "$out/logcat.txt" | tee -a "$out/summary.txt" || echo "none" | tee -a "$out/summary.txt"
-echo "== Diagnostics log (latest last)" | tee -a "$out/summary.txt"
-tail -n 120 "$out/diagnostics.log" | tee -a "$out/summary.txt"
+# Scope the crash check to this package and run. Do not clear the device log or print its contents.
+crash_free=$(device logcat -b crash -d -T "$started" -v raw |
+  awk -v process="Process: $pkg," 'index($0, process) { crashed=1 } END { print crashed ? 0 : 1 }')
+verdict crashes "$crash_free" "no app crashes during the scenarios"
 
 echo "Failures: $failures" | tee -a "$out/summary.txt"
 exit $((failures > 0 ? 1 : 0))
