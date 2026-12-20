@@ -156,20 +156,22 @@ internal fun BehaviorCard(
 
 @Composable
 internal fun DiagnosticsCard(
-    state: MainUiState,
+    enabled: Boolean,
     actions: MainActions,
     onExport: () -> Unit,
+    logBytes: () -> Long,
     modifier: Modifier = Modifier,
 ) = SettingsCard(modifier) {
     SwitchItem(
         title = R.string.diagnostics_title,
         description = R.string.diagnostics_description,
-        checked = state.settings.diagnosticsEnabled,
+        checked = enabled,
         onCheckedChange = actions::setDiagnosticsEnabled,
     )
     var confirmClear by rememberSaveable { mutableStateOf(false) }
-    if (state.diagnosticsLogBytes > 0) {
-        val size = Formatter.formatShortFileSize(LocalContext.current, state.diagnosticsLogBytes)
+    val bytes = logBytes()
+    if (bytes > 0) {
+        val size = Formatter.formatShortFileSize(LocalContext.current, bytes)
         SettingsDivider()
         ListItem(
             content = { Text(stringResource(R.string.diagnostics_export)) },

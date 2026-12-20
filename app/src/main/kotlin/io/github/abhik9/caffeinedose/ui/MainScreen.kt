@@ -77,6 +77,7 @@ fun MainScreen(
     onAllowOverlay: () -> Unit,
     onExportDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
+    logBytes: () -> Long = { 0L },
     elapsedNow: () -> Long = SystemClock::elapsedRealtime,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -127,7 +128,7 @@ fun MainScreen(
                 SectionHeader(R.string.section_automation)
                 AutomationCard(state, actions)
                 SectionHeader(R.string.section_diagnostics)
-                DiagnosticsCard(state, actions, onExportDiagnostics)
+                DiagnosticsCard(state.settings.diagnosticsEnabled, actions, onExportDiagnostics, logBytes)
                 Spacer(Modifier.height(16.dp))
             }
         }

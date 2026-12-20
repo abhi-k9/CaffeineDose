@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
         LauncherShortcuts.publish(this)
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
+            val logBytes = viewModel.diagnosticsLogBytes.collectAsStateWithLifecycle()
             val themeMode = state.settings.themeMode
             // Before Android 12 the activity is not recreated on theme changes: Compose follows alone, not the system bars.
             LaunchedEffect(themeMode) { applySystemBars(themeMode) }
@@ -81,6 +82,7 @@ class MainActivity : ComponentActivity() {
                     onResolve = ::resolve,
                     onAllowOverlay = { startSettings(overlaySettingsIntent()) },
                     onExportDiagnostics = ::exportDiagnostics,
+                    logBytes = { logBytes.value },
                 )
             }
         }

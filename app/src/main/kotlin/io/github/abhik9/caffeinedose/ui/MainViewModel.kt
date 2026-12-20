@@ -60,8 +60,6 @@ data class MainUiState(
     val overlayAllowed: Boolean = false,
     /** Whether this device is known to ignore the wake lock, see [ScreenOverlay.isNeeded]. */
     val overlayNeeded: Boolean = false,
-    /** Size of the recorded diagnostics log, in bytes. */
-    val diagnosticsLogBytes: Long = 0,
     /** Material You colors extracted from the wallpaper, since Android 12. */
     val dynamicColorAvailable: Boolean = SDK_INT >= S,
 )
@@ -86,15 +84,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
         }
         .flowOn(Dispatchers.IO)
 
+    /** A log append should refresh only the size label, without rebuilding the entire settings screen. */
+    val diagnosticsLogBytes = diagnostics.sizeBytes
+
     val state: StateFlow<MainUiState> =
-        combine(settings.changes, AwakeState.timers, permissions, diagnostics.sizeBytes) { current, running, grants, bytes ->
+        combine(settings.changes, AwakeState.timers, permissions) { current, running, grants ->
             MainUiState(
                 timer = running,
                 settings = current,
                 missingRequirement = grants.first,
                 overlayAllowed = grants.second,
                 overlayNeeded = ScreenOverlay.isNeeded(),
-                diagnosticsLogBytes = bytes,
             )
         }.stateIn(
             viewModelScope,
