@@ -1,8 +1,7 @@
 name: Device test
 
-# Runs the debug app on an Android emulator and checks, second by second, that the screen really stays on while a timer
-# runs, see .github/scripts/device-test.sh. On demand only (Actions → Device test → Run workflow): it takes several
-# minutes, and emulators are less reliable than the unit tests of the CI workflow.
+# Run the Android tests, then sample screen and service state through timer start, stop and expiry.
+# This emulator job runs on demand. See .github/scripts/device-test.sh for the scenarios.
 on:
   workflow_dispatch:
     inputs:

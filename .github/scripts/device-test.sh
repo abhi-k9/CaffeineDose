@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs CaffeineDose on a connected device or emulator and checks, second by second, that the screen stays on while a
+# Runs CaffeineDose on a connected device or emulator and checks that the screen stays on while a
 # timer runs (screen state, wake lock, overlay, process, foreground service, notification), and that everything is
 # released once it ends. Save only the sampled state and verdicts, never raw device logs.
 #
@@ -78,13 +78,30 @@ verdict() { # <scenario> <ok> <description>
   fi
 }
 
-# Samples the state every second for <seconds>, then checks <expectation>:
+# A tile click is asynchronous. The service posts its notification before acquiring the lock.
+# Require the screen to stay awake throughout startup, then demand the lock on every sample.
+wait_for_hold() {
+  local power
+  for _ in {1..8}; do
+    power=$(device dumpsys power) || return 1
+    [ "$(wakefulness <<< "$power")" = Awake ] || return 1
+    if [ "$(held_lock <<< "$power")" = 1 ]; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+# Sample at one-second intervals plus adb latency for <seconds>, then check <expectation>.
 # - held: a timer runs, the screen stays on, held by the service, in the same process (and by the overlay with
 #   "overlay"),
 # - released: nothing is held and the screen turns off after the usual timeout.
 sample() { # <scenario> <seconds> <expectation> [overlay]
   local scenario=$1 seconds=$2 expectation=$3 with_overlay=${4:-}
   local start now power state lock pid foreground notification overlay ok=1 first_pid="" shown=0
+  if [ "$expectation" = held ] && ! wait_for_hold; then
+    echo "$scenario failed to acquire the wake lock while awake" | tee -a "$out/timeline.txt"
+    ok=0
+  fi
   start=$(date +%s)
   while now=$(date +%s); [ $((now - start)) -lt "$seconds" ]; do
     # Read screen state and the active lock from the same snapshot.
@@ -163,9 +180,10 @@ click_tile
 sample tile-stopped 25 released
 
 # The screen is held until the timer ends, then turns off after the usual timeout.
-start_from_app 30
+# Allow time for service startup on slow images and for the normal screen timeout after expiry.
+start_from_app 45
 sample expiring 25 held
-sample expired 30 released
+sample expired 45 released
 
 # With "Display over other apps": the invisible window keeps the screen on too, for devices ignoring the wake lock.
 device appops set "$pkg" SYSTEM_ALERT_WINDOW allow
