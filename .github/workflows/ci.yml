@@ -28,6 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
+      # Gradle and ktlint run once per job. Limit JIT compilation to the fast first tier.
+      JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1
       KTLINT_VERSION: 1.8.0
       KTLINT_SHA256: 369ad2b789f95a011f807e1fcb690ccef80bd7cd014fd139e73ae82dcc0baeab
 
@@ -48,14 +50,45 @@ jobs:
           echo "$KTLINT_SHA256  $RUNNER_TEMP/ktlint.jar" | sha256sum --check --strict
           java -jar "$RUNNER_TEMP/ktlint.jar" --relative "**/*.kt" "**/*.kts"
 
-      # Also validates the Gradle wrapper checksum.
+      # Keep wrapper validation. The basic cache uses the same immutable key as dependency submission,
+      # which can finish first and leave CI without any compiled outputs.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          # The MIT licensed cache implementation, instead of the default proprietary one.
-          cache-provider: basic
+          cache-provider: external
 
+      # Reuse downloads and transforms across build-script edits with the same wrapper. Keep the
+      # project configuration cache, its encryption key and user settings off the shared cache.
+      - name: Restore Gradle dependencies
+        id: dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &dependencies |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2/files-*
+            ~/.gradle/caches/modules-2/metadata-*
+            ~/.gradle/caches/*/transforms/*
+            !~/.gradle/caches/*/transforms/.internal
+            ~/.gradle/caches/*/kotlin-dsl
+            ~/.gradle/caches/*/dependencies-accessors
+          key: ci-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: ci-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}-
+
+      # Source-only changes upload just this smaller snapshot. Gradle checks each task's inputs before reuse.
+      - name: Restore Gradle task outputs
+        id: tasks
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &tasks |
+            ~/.gradle/caches/build-cache-*/*
+            !~/.gradle/caches/build-cache-*/*.lock
+          key: ci-tasks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/**', '**/*.gradle.kts', 'gradle.properties', 'app/src/**', 'core/src/**') }}
+          restore-keys: ci-tasks-${{ runner.os }}-${{ runner.arch }}-
+
+      # Compile Kotlin in Gradle's JVM to avoid starting a separate compiler daemon for one build.
       - name: Build, test & lint
-        run: ./gradlew assembleDebug assembleDebugAndroidTest test lint --stacktrace --warning-mode all
+        run: >-
+          ./gradlew assembleDebug assembleDebugAndroidTest test lint
+          --no-daemon -Pkotlin.compiler.execution.strategy=in-process --stacktrace --warning-mode all
 
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -64,6 +97,21 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           archive: false
           retention-days: 7
+
+      # Only successful builds on main publish snapshots. Pull requests can read them.
+      - name: Save Gradle dependencies
+        if: github.ref == 'refs/heads/main' && steps.dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *dependencies
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
+
+      - name: Save Gradle task outputs
+        if: github.ref == 'refs/heads/main' && steps.tasks.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *tasks
+          key: ${{ steps.tasks.outputs.cache-primary-key }}
 
       # Only needed to investigate a failure.
       - name: Upload reports
